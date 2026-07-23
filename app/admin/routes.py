@@ -111,7 +111,7 @@ def create_user():
     if not name or not password or role not in ROLES:
         return jsonify(status="error", message="invalid input"), 400
     if not is_valid_pin(password):
-        return jsonify(status="error", message="pin must be 4 digits"), 400
+        return jsonify(status="error", message="pin must be 6 digits"), 400
 
     actor = current_user()
     # normalize store_id to int when present
@@ -164,7 +164,7 @@ def reset_password(user_id):
     if not _manages(current_user(), target):
         return jsonify(status="error", message="forbidden"), 403
     if not is_valid_pin(new_password):
-        return jsonify(status="error", message="pin must be 4 digits"), 400
+        return jsonify(status="error", message="pin must be 6 digits"), 400
     target.set_password(new_password); db.session.commit()
     return jsonify(status="ok")
 
@@ -266,7 +266,7 @@ def change_own_password():
     if not new_password:
         return jsonify(status="error", message="new password required"), 400
     if not is_valid_pin(new_password):
-        return jsonify(status="error", message="pin must be 4 digits"), 400
+        return jsonify(status="error", message="pin must be 6 digits"), 400
     actor.set_password(new_password); db.session.commit()
     return jsonify(status="ok")
 
@@ -358,7 +358,7 @@ def approve_device(device_id):
             if db.session.get(Store, resolved_store_id) is None:
                 return jsonify(status="error", message="store not found"), 400
         if not is_valid_pin(password):
-            return jsonify(status="error", message="pin must be 4 digits"), 400
+            return jsonify(status="error", message="pin must be 6 digits"), 400
         u = User(name=name, role=role, store_id=resolved_store_id)
         u.set_password(password)
         db.session.add(u); db.session.flush()

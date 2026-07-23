@@ -109,20 +109,20 @@ export function showManagerApp(identity) {
     <span class="mb-ab-err" id="mb-ab-err"></span>`;
 
   // 我的密碼 pane（Task 5 實作；沿用 admin.js renderMyPassword 的 api.changeMyPassword 流程，
-  // 密碼規則對齊後端 /admin/me/password：4 位數字 PIN，見 admin_util.js isValidPin）
+  // 密碼規則對齊後端 /admin/me/password：6 位數字 PIN，見 admin_util.js isValidPin）
   function renderMyPasswordPane(el) {
     el.innerHTML = `
       <div class="mb-ph-card"><h3>變更我的密碼</h3>
-        <div class="mb-form-field"><label for="mb-pw-old">舊密碼</label><input type="password" id="mb-pw-old" inputmode="numeric" maxlength="4" autocomplete="current-password"></div>
-        <div class="mb-form-field"><label for="mb-pw-new">新密碼</label><input type="password" id="mb-pw-new" inputmode="numeric" maxlength="4" autocomplete="new-password"></div>
-        <div class="mb-form-field"><label for="mb-pw-new2">確認新密碼</label><input type="password" id="mb-pw-new2" inputmode="numeric" maxlength="4" autocomplete="new-password"></div>
+        <div class="mb-form-field"><label for="mb-pw-old">舊密碼</label><input type="password" id="mb-pw-old" inputmode="numeric" maxlength="6" autocomplete="current-password"></div>
+        <div class="mb-form-field"><label for="mb-pw-new">新密碼</label><input type="password" id="mb-pw-new" inputmode="numeric" maxlength="6" autocomplete="new-password"></div>
+        <div class="mb-form-field"><label for="mb-pw-new2">確認新密碼</label><input type="password" id="mb-pw-new2" inputmode="numeric" maxlength="6" autocomplete="new-password"></div>
         <button class="mb-pw-btn" id="mb-pw-submit" type="button">更新密碼</button>
         <div class="mb-au-err" id="mb-pw-err"></div></div>`;
     const oldEl = el.querySelector('#mb-pw-old');
     const newEl = el.querySelector('#mb-pw-new');
     const new2El = el.querySelector('#mb-pw-new2');
     [oldEl, newEl, new2El].forEach((inp) => inp.addEventListener('input', () => {
-      inp.value = inp.value.replace(/\D/g, '').slice(0, 4);
+      inp.value = inp.value.replace(/\D/g, '').slice(0, 6);
     }));
     el.querySelector('#mb-pw-submit').addEventListener('click', async () => {
       const oldp = oldEl.value;
@@ -130,7 +130,7 @@ export function showManagerApp(identity) {
       const np2 = new2El.value;
       const err = el.querySelector('#mb-pw-err');
       err.textContent = '';
-      if (!isValidPin(np)) { err.textContent = '新密碼需為 4 位數字'; return; }
+      if (!isValidPin(np)) { err.textContent = '新密碼需為 6 位數字'; return; }
       if (np !== np2) { err.textContent = '兩次新密碼不一致'; return; }
       try {
         const { status } = await api.changeMyPassword(oldp, np);

@@ -4,12 +4,13 @@ import {
   isValidPin, roleLabel, filterByStore, deviceStatusLabel, sortPendingFirst, isOk, escapeHtml,
 } from '../../app/static/js/admin_util.js';
 
-test('isValidPin 僅接受 4 位純數字', () => {
-  assert.equal(isValidPin('1234'), true);
-  assert.equal(isValidPin('12a4'), false);
-  assert.equal(isValidPin('123'), false);
+test('isValidPin 僅接受 6 位純數字', () => {
+  assert.equal(isValidPin('123456'), true);
+  assert.equal(isValidPin('12a456'), false);
   assert.equal(isValidPin('12345'), false);
-  assert.equal(isValidPin(1234), false);
+  assert.equal(isValidPin('1234567'), false);
+  assert.equal(isValidPin('1234'), false);
+  assert.equal(isValidPin(123456), false);
 });
 
 test('roleLabel 對映中文、未知原樣', () => {

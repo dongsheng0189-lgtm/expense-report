@@ -1,5 +1,5 @@
 export function isValidPin(pw) {
-  return typeof pw === 'string' && /^\d{4}$/.test(pw);
+  return typeof pw === 'string' && /^\d{6}$/.test(pw);
 }
 
 export const ROLE_LABEL = {

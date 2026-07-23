@@ -46,7 +46,7 @@ def bootstrap():
     if not name or not password:
         return jsonify(status="error", message="name/password required"), 400
     if not is_valid_pin(password):
-        return jsonify(status="error", message="pin must be 4 digits"), 400
+        return jsonify(status="error", message="pin must be 6 digits"), 400
     if not face_image:
         return jsonify(status="face_not_found")
 

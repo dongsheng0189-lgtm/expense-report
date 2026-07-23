@@ -116,9 +116,9 @@ export function renderAccounts(container, ctx) {
   }
 
   async function resetPw(uid) {
-    const pin = prompt('輸入新的 4 位數字密碼');
+    const pin = prompt('輸入新的 6 位數字密碼');
     if (pin == null) return;
-    if (!isValidPin(pin)) { setMsg('密碼需為 4 位數字', false); return; }
+    if (!isValidPin(pin)) { setMsg('密碼需為 6 位數字', false); return; }
     try {
       const { status, data } = await api.resetPassword(uid, pin);
       if (status === 200 && data.status === 'ok') setMsg('已重設密碼', true);
@@ -203,14 +203,14 @@ export function renderAccounts(container, ctx) {
     createEl.innerHTML = `
       <div class="wk-card-body wk-toolbar-row">
         <input class="wk-input" type="text" id="acc-name" placeholder="姓名" autocomplete="off">
-        <input class="wk-input" type="password" id="acc-pw" placeholder="4位密碼" inputmode="numeric" maxlength="4" autocomplete="off">
+        <input class="wk-input" type="password" id="acc-pw" placeholder="6位密碼" inputmode="numeric" maxlength="6" autocomplete="off">
         ${roleSel} ${storeSel}
         <button class="wk-btn wk-btn-secondary" id="acc-cap" type="button">錄臉</button>
         <span class="ap-face-status" id="acc-cap-status" style="color:#888;">未錄臉</span>
         <button class="wk-btn wk-btn-primary" id="acc-add" type="button">建立帳號</button>
       </div>`;
     const pw = createEl.querySelector('#acc-pw');
-    pw.addEventListener('input', () => { pw.value = pw.value.replace(/\D/g, '').slice(0, 4); });
+    pw.addEventListener('input', () => { pw.value = pw.value.replace(/\D/g, '').slice(0, 6); });
     createEl.querySelector('#acc-cap').addEventListener('click', captureForCreate);
     createEl.querySelector('#acc-add').addEventListener('click', createUser);
   }
@@ -221,7 +221,7 @@ export function renderAccounts(container, ctx) {
     const pw = container.querySelector('#acc-pw').value;
     const role = container.querySelector('#acc-role').value;
     if (!name) { setMsg('請填姓名', false); return; }
-    if (!isValidPin(pw)) { setMsg('密碼需為 4 位數字', false); return; }
+    if (!isValidPin(pw)) { setMsg('密碼需為 6 位數字', false); return; }
     const payload = { name, password: pw, role };
     if (isSuper) {
       const storeEl = container.querySelector('#acc-store');

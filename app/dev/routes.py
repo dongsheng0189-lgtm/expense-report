@@ -34,7 +34,7 @@ def _ensure_test_employee():
     emp = User.query.filter_by(name="測試員工").first()
     if emp is None:
         emp = User(name="測試員工", role="employee", store_id=store.id)
-        emp.set_password("1234")
+        emp.set_password("123456")
         db.session.add(emp); db.session.commit()
     return emp
 
@@ -60,7 +60,7 @@ def login_manager():
     mgr = User.query.filter_by(name="測試主管").first()
     if mgr is None:
         mgr = User(name="測試主管", role="manager", store_id=store.id)
-        mgr.set_password("1234"); db.session.add(mgr); db.session.commit()
+        mgr.set_password("123456"); db.session.add(mgr); db.session.commit()
     session["user_id"] = mgr.id
     session.permanent = True
     session["_last_request_at"] = int(time.time())
@@ -75,7 +75,7 @@ def login_accountant():
     acct = User.query.filter_by(name="測試會計").first()
     if acct is None:
         acct = User(name="測試會計", role="accountant", store_id=None)
-        acct.set_password("1234"); db.session.add(acct); db.session.commit()
+        acct.set_password("123456"); db.session.add(acct); db.session.commit()
     session["user_id"] = acct.id
     session.permanent = True
     session["_last_request_at"] = int(time.time())
@@ -95,7 +95,7 @@ def login_super():
     sup = User.query.filter_by(name="測試經理").first()
     if sup is None:
         sup = User(name="測試經理", role="super_admin", store_id=None)
-        sup.set_password("1234"); db.session.add(sup); db.session.commit()
+        sup.set_password("123456"); db.session.add(sup); db.session.commit()
     session["user_id"] = sup.id
     session.permanent = True
     session["_last_request_at"] = int(time.time())
