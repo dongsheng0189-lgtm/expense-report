@@ -48,6 +48,13 @@ class Config:
     GREEN_THRESHOLD = float(os.environ.get("GREEN_THRESHOLD", "0.85"))
     EXPENSE_OCR_SYNC = os.environ.get("EXPENSE_OCR_SYNC", "false").lower() == "true"
 
+    # Cloudflare 邊緣信任：Transform Rule 在「CF→原站」加的共享密鑰 header 值。
+    # 空值＝未部署在 CF 後（dev/local）→ CF-only 閘停用、真實 IP 退回 remote_addr。
+    CLOUDFLARE_SHARED_SECRET = os.environ.get("CLOUDFLARE_SHARED_SECRET", "")
+    CLOUDFLARE_ORIGIN_VERIFY_HEADER = os.environ.get("CLOUDFLARE_ORIGIN_VERIFY_HEADER", "X-Origin-Verify")
+    # HSTS 只在 prod 開（避免本機 https 被釘）。
+    HSTS_ENABLED = os.environ.get("HSTS_ENABLED", "false").lower() == "true"
+
 
 class TestConfig(Config):
     TESTING = True
