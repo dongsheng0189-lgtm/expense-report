@@ -10,9 +10,11 @@ from app.models.audit_log import AuditLog
 from app.models.ocr_log import OcrLog
 from app.models.app_setting import AppSetting
 from app.models.accounting_period import AccountingPeriod
+from app.models.login_lock import LoginLock
+from app.models.security_event import SecurityEvent
 
 __all__ = [
     "Store", "User", "ROLES", "is_valid_pin", "Category", "DocType",
     "Device", "FxRate", "Expense", "Handover", "AuditLog", "OcrLog",
-    "AppSetting", "AccountingPeriod",
+    "AppSetting", "AccountingPeriod", "LoginLock", "SecurityEvent",
 ]
