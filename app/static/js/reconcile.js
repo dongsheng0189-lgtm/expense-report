@@ -209,8 +209,8 @@ export async function showReconcilePanel(identity) {
     container.innerHTML = `
       <div class="wk-page-body">
       <div class="ap-form">
-        <input type="password" id="mp-old" placeholder="舊密碼" inputmode="numeric" maxlength="4" autocomplete="off">
-        <input type="password" id="mp-new" placeholder="新密碼(4位)" inputmode="numeric" maxlength="4" autocomplete="off">
+        <input type="password" id="mp-old" placeholder="舊密碼" inputmode="numeric" maxlength="6" autocomplete="off">
+        <input type="password" id="mp-new" placeholder="新密碼(6位)" inputmode="numeric" maxlength="6" autocomplete="off">
         <button class="ap-btn" id="mp-submit" type="button">變更密碼</button>
         <div class="ap-msg" id="mp-msg"></div>
       </div>
@@ -219,11 +219,11 @@ export async function showReconcilePanel(identity) {
     const neu = container.querySelector('#mp-new');
     const msg = container.querySelector('#mp-msg');
     [old, neu].forEach((el) => el.addEventListener('input', () => {
-      el.value = el.value.replace(/\D/g, '').slice(0, 4);
+      el.value = el.value.replace(/\D/g, '').slice(0, 6);
     }));
     container.querySelector('#mp-submit').addEventListener('click', async () => {
       msg.textContent = '';
-      if (!isValidPin(neu.value)) { msg.textContent = '新密碼需為 4 位數字'; return; }
+      if (!isValidPin(neu.value)) { msg.textContent = '新密碼需為 6 位數字'; return; }
       try {
         const { status, data } = await adminApi.changeMyPassword(old.value, neu.value);
         if (status === 200 && data.status === 'ok') {

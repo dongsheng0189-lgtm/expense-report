@@ -109,13 +109,13 @@ export async function showAdminPanel(identity) {
   function renderMyPassword(container) {
     container.innerHTML = `
       <div class="wk-toolbar"><div class="wk-toolbar-row"><span class="wk-toolbar-title">我的密碼</span>
-        <span class="wk-filter-label">變更登入用 4 位數密碼</span></div></div>
+        <span class="wk-filter-label">變更登入用 6 位數密碼</span></div></div>
       <div class="wk-page-body"><div class="wk-card wk-pw-card"><div class="wk-card-body">
         <div class="wk-pw-field"><label for="mp-old">舊密碼</label>
-          <input class="wk-input wk-pw-input" id="mp-old" type="password" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="••••"></div>
+          <input class="wk-input wk-pw-input" id="mp-old" type="password" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="••••••"></div>
         <div class="wk-pw-field"><label for="mp-new">新密碼</label>
-          <input class="wk-input wk-pw-input" id="mp-new" type="password" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="••••">
-          <span class="help">4 位數字，變更後其他裝置需重新登入。</span></div>
+          <input class="wk-input wk-pw-input" id="mp-new" type="password" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="••••••">
+          <span class="help">6 位數字，變更後其他裝置需重新登入。</span></div>
         <button class="wk-btn wk-btn-primary" id="mp-submit" type="button">變更密碼</button>
         <div class="wk-msg" id="mp-msg"></div>
       </div></div></div>`;
@@ -123,11 +123,11 @@ export async function showAdminPanel(identity) {
     const neu = container.querySelector('#mp-new');
     const msg = container.querySelector('#mp-msg');
     [old, neu].forEach((el) => el.addEventListener('input', () => {
-      el.value = el.value.replace(/\D/g, '').slice(0, 4);
+      el.value = el.value.replace(/\D/g, '').slice(0, 6);
     }));
     container.querySelector('#mp-submit').addEventListener('click', async () => {
       msg.textContent = '';
-      if (!isValidPin(neu.value)) { msg.textContent = '新密碼需為 4 位數字'; return; }
+      if (!isValidPin(neu.value)) { msg.textContent = '新密碼需為 6 位數字'; return; }
       try {
         const { status, data } = await api.changeMyPassword(old.value, neu.value);
         if (status === 200 && data.status === 'ok') {

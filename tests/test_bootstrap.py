@@ -19,7 +19,7 @@ def test_bootstrap_creates_owner_enrolls_face_approves_device(monkeypatch, app):
 
     r = c.post(
         "/auth/bootstrap",
-        json={"name": "業主", "password": "1234", "face_image": "data:x"},
+        json={"name": "業主", "password": "123456", "face_image": "data:x"},
     )
     assert r.get_json()["status"] == "ok"
 
@@ -87,7 +87,7 @@ def test_bootstrap_truncates_long_name(monkeypatch, app):
 
     r = c.post(
         "/auth/bootstrap",
-        json={"name": "業" * 200, "password": "1234", "face_image": "data:x"},
+        json={"name": "業" * 200, "password": "123456", "face_image": "data:x"},
     )
     assert r.get_json()["status"] == "ok"
 
@@ -106,7 +106,7 @@ def test_bootstrap_face_not_found(monkeypatch, app):
 
     r = c.post(
         "/auth/bootstrap",
-        json={"name": "業主", "password": "1234", "face_image": "data:x"},
+        json={"name": "業主", "password": "123456", "face_image": "data:x"},
     )
     assert r.get_json()["status"] == "face_not_found"
 
@@ -120,7 +120,7 @@ def test_bootstrap_rejects_non_pin_password(monkeypatch, app):
         db.create_all()
 
     c = app.test_client()
-    for i, bad_pw in enumerate(("abc", "12345", "123", "12a4")):
+    for i, bad_pw in enumerate(("abc", "1234", "12345", "1234567", "123", "12a456")):
         c.set_cookie("device_uid", f"devBootPin{i}")
         r = c.post(
             "/auth/bootstrap",

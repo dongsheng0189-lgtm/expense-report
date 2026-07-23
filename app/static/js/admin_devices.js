@@ -85,7 +85,7 @@ export function renderDevices(container, ctx) {
         <label><input type="radio" name="ap-mode" value="new"> 建新帳號並綁定</label>
         <div class="wk-toolbar-row">
           <input class="wk-input" type="text" id="ap-nu-name" placeholder="姓名" autocomplete="off">
-          <input class="wk-input" type="password" id="ap-nu-pw" placeholder="4位密碼" inputmode="numeric" maxlength="4" autocomplete="off">
+          <input class="wk-input" type="password" id="ap-nu-pw" placeholder="6位密碼" inputmode="numeric" maxlength="6" autocomplete="off">
           ${isSuper ? `<select class="wk-select" id="ap-nu-role"><option value="employee">員工</option><option value="manager">主管</option><option value="accountant">會計</option><option value="super_admin">經理</option></select><select class="wk-select" id="ap-nu-store">${storeOpts}</select>` : `<input type="hidden" id="ap-nu-role" value="employee">`}
         </div>
         ${isSuper
@@ -97,7 +97,7 @@ export function renderDevices(container, ctx) {
         </div>
       </div></div>`;
     const pw = panel.querySelector('#ap-nu-pw');
-    pw.addEventListener('input', () => { pw.value = pw.value.replace(/\D/g, '').slice(0, 4); });
+    pw.addEventListener('input', () => { pw.value = pw.value.replace(/\D/g, '').slice(0, 6); });
     panel.querySelector('#ap-cancel').addEventListener('click', () => { panel.innerHTML = ''; });
     panel.querySelector('#ap-confirm').addEventListener('click', () => confirmApprove(did, panel));
   }
@@ -115,7 +115,7 @@ export function renderDevices(container, ctx) {
       const p = panel.querySelector('#ap-nu-pw').value;
       const role = panel.querySelector('#ap-nu-role').value;
       if (!name) { setMsg('請填姓名', false); return; }
-      if (!isValidPin(p)) { setMsg('密碼需為 4 位數字', false); return; }
+      if (!isValidPin(p)) { setMsg('密碼需為 6 位數字', false); return; }
       const nu = { name, password: p, role };
       if (isSuper) {
         const nuStore = panel.querySelector('#ap-nu-store');

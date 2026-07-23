@@ -71,7 +71,7 @@ def test_manager_claims_unassigned_pending_device(app):
         pend_id = pend.id
     c = _login_as(app, ids["mgr"])
     r = c.post(f"/admin/devices/{pend_id}/approve",
-               json={"new_user": {"name": "小華", "password": "1234", "role": "employee"}})
+               json={"new_user": {"name": "小華", "password": "123456", "role": "employee"}})
     assert r.get_json()["status"] == "ok"
     with app.app_context():
         d = db.session.get(Device, pend_id)
@@ -106,7 +106,7 @@ def test_approve_with_new_account_binds_user(app):
     ids = _base(app)
     c = _login_as(app, ids["mgr"])
     r = c.post(f"/admin/devices/{ids['pend_a']}/approve",
-               json={"new_user": {"name": "小明", "password": "1234", "role": "employee"}})
+               json={"new_user": {"name": "小明", "password": "123456", "role": "employee"}})
     assert r.get_json()["status"] == "ok"
     with app.app_context():
         d = db.session.get(Device, ids["pend_a"])
@@ -145,7 +145,7 @@ def test_manager_cannot_create_superadmin_via_approve(app):
     ids = _base(app)
     c = _login_as(app, ids["mgr"])
     r = c.post(f"/admin/devices/{ids['pend_a']}/approve",
-               json={"new_user": {"name": "壞人", "password": "1234", "role": "super_admin"}})
+               json={"new_user": {"name": "壞人", "password": "123456", "role": "super_admin"}})
     assert r.status_code == 403
     with app.app_context():
         assert User.query.filter_by(name="壞人").first() is None
