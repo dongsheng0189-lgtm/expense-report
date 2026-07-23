@@ -1,4 +1,4 @@
-from flask import request, current_app
+from flask import request, current_app, jsonify
 
 
 def _cf_secret():
@@ -25,3 +25,21 @@ def get_real_client_ip(req=None):
         if cf_ip:
             return cf_ip
     return req.remote_addr
+
+
+# Zeabur 健康檢查直連原站、不經 CF，必須豁免。
+_CF_ONLY_EXEMPT_PATHS = ("/health",)
+
+
+def register_edge(app):
+    @app.before_request
+    def _cloudflare_only():
+        # 只在有設共享密鑰（= 部署在 CF 後）時強制；dev/local 未設則放行。
+        if not _cf_secret():
+            return None
+        from flask import request as _rq
+        if (_rq.path or "") in _CF_ONLY_EXEMPT_PATHS:
+            return None
+        if not is_from_cloudflare():
+            return jsonify(status="forbidden_origin"), 403
+        return None

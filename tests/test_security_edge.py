@@ -59,3 +59,34 @@ def test_real_ip_falls_back_to_remote_addr_when_secret_unset():
         environ_base={"REMOTE_ADDR": "10.0.0.1"},
     ):
         assert get_real_client_ip() == "10.0.0.1"
+
+
+def test_direct_origin_blocked_when_secret_set(app):
+    c = app.test_client()
+    # 非豁免路徑（/）無 CF 密鑰 header 直連 → CF-only 閘最先跑 → 403（早於路由/裝置閘）
+    r = c.get("/", headers={})
+    assert r.status_code == 403
+    assert r.get_json()["status"] == "forbidden_origin"
+
+
+def test_cloudflare_request_passes_gate(app):
+    c = app.test_client()
+    r = c.get("/health", headers={"X-Origin-Verify": "cf-secret-xyz"})
+    assert r.status_code == 200  # /health 本就回 200
+
+
+def test_health_exempt_from_cf_gate(app):
+    c = app.test_client()
+    # /health 直連（無 CF header）仍放行（Zeabur 健康檢查）
+    r = c.get("/health", headers={})
+    assert r.status_code == 200
+
+
+def test_gate_disabled_when_secret_unset():
+    class _NoCF(_Cfg):
+        CLOUDFLARE_SHARED_SECRET = ""
+
+    app = create_app(_NoCF)
+    c = app.test_client()
+    r = c.get("/health", headers={})   # 未設密鑰 → 閘停用
+    assert r.status_code == 200

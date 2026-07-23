@@ -29,6 +29,9 @@ def create_app(config_object=None):
     from app.devices import device_bp
     app.register_blueprint(device_bp)
 
+    from app.security.edge import register_edge
+    register_edge(app)
+
     from app.auth.gates import register_gates
     register_gates(app)
 
