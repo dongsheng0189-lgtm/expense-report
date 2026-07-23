@@ -1,0 +1,78 @@
+from datetime import datetime, timezone, timedelta
+
+from flask import request, current_app
+
+from app.extensions import db
+from app.models.login_lock import LoginLock
+from app.models.security_event import SecurityEvent
+from app.devices.routes import UID_COOKIE_NAME
+from app.security.edge import get_real_client_ip
+
+
+def _now():
+    return datetime.now(timezone.utc)
+
+
+def attempt_key():
+    uid = (request.cookies.get(UID_COOKIE_NAME) or "").strip() or "-"
+    ip = get_real_client_ip() or "unknown"
+    return f"{uid}|{ip}"
+
+
+def check_locked(key):
+    """回鎖到期時間（UTC）若仍鎖定，否則 None。"""
+    row = LoginLock.query.filter_by(key=key).first()
+    if not row or not row.locked_until:
+        return None
+    lu = row.locked_until
+    if lu.tzinfo is None:
+        lu = lu.replace(tzinfo=timezone.utc)
+    return lu if lu > _now() else None
+
+
+def record_failure(key, detail=""):
+    """記一次失敗；若因此達門檻而鎖定，回 True 並寫 SecurityEvent，否則 False。"""
+    cfg = current_app.config
+    max_fails = cfg.get("LOGIN_MAX_FAILS", 5)
+    window = cfg.get("LOGIN_FAIL_WINDOW_SECONDS", 600)
+    lock_secs = cfg.get("LOGIN_LOCK_SECONDS", 1800)
+    now = _now()
+
+    row = LoginLock.query.filter_by(key=key).first()
+    if row is None:
+        row = LoginLock(key=key, fail_count=0, lock_count=0)
+        db.session.add(row)
+
+    ws = row.window_start
+    if ws is not None and ws.tzinfo is None:
+        ws = ws.replace(tzinfo=timezone.utc)
+    # 窗外或首次 → 開新窗
+    if ws is None or (now - ws).total_seconds() > window:
+        row.window_start = now
+        row.fail_count = 0
+
+    row.fail_count += 1
+    row.updated_at = now
+
+    just_locked = False
+    if row.fail_count >= max_fails:
+        row.lock_count += 1
+        backoff = lock_secs * (2 ** (row.lock_count - 1))
+        row.locked_until = now + timedelta(seconds=backoff)
+        row.window_start = None
+        row.fail_count = 0
+        just_locked = True
+        db.session.add(SecurityEvent(
+            event_type="login_lockout",
+            detail=f"登入連續失敗達上限，已鎖定 {key}（{int(backoff/60)} 分鐘）。最近：{detail}",
+        ))
+    db.session.commit()
+    return just_locked
+
+
+def clear_attempts(key):
+    """成功登入 → 清空該 key 的失敗計數與鎖定（保留 lock_count 供退避記憶？此處一併清）。"""
+    row = LoginLock.query.filter_by(key=key).first()
+    if row:
+        db.session.delete(row)
+        db.session.commit()

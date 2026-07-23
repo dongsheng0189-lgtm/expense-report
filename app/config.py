@@ -55,6 +55,11 @@ class Config:
     # HSTS 只在 prod 開（避免本機 https 被釘）。
     HSTS_ENABLED = os.environ.get("HSTS_ENABLED", "false").lower() == "true"
 
+    # 登入鎖定：連續失敗門檻/窗口/鎖定秒數（指數退避重犯加倍）。
+    LOGIN_MAX_FAILS = int(os.environ.get("LOGIN_MAX_FAILS", "5"))
+    LOGIN_FAIL_WINDOW_SECONDS = int(os.environ.get("LOGIN_FAIL_WINDOW_SECONDS", "600"))   # 10 分鐘
+    LOGIN_LOCK_SECONDS = int(os.environ.get("LOGIN_LOCK_SECONDS", "1800"))                # 30 分鐘
+
 
 class TestConfig(Config):
     TESTING = True
