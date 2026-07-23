@@ -1,3 +1,5 @@
+import hmac
+
 from flask import request, current_app, jsonify
 
 
@@ -13,7 +15,8 @@ def is_from_cloudflare(req=None):
     if not secret:
         return False
     header = current_app.config.get("CLOUDFLARE_ORIGIN_VERIFY_HEADER", "X-Origin-Verify")
-    return req.headers.get(header) == secret
+    provided = req.headers.get(header) or ""
+    return hmac.compare_digest(provided, secret)  # constant-time：避免密鑰比對時序側通道
 
 
 def get_real_client_ip(req=None):
@@ -37,8 +40,7 @@ def register_edge(app):
         # 只在有設共享密鑰（= 部署在 CF 後）時強制；dev/local 未設則放行。
         if not _cf_secret():
             return None
-        from flask import request as _rq
-        if (_rq.path or "") in _CF_ONLY_EXEMPT_PATHS:
+        if (request.path or "") in _CF_ONLY_EXEMPT_PATHS:
             return None
         if not is_from_cloudflare():
             return jsonify(status="forbidden_origin"), 403
