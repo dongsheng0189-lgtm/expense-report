@@ -90,3 +90,24 @@ def test_gate_disabled_when_secret_unset():
     c = app.test_client()
     r = c.get("/health", headers={})   # 未設密鑰 → 閘停用
     assert r.status_code == 200
+
+
+def test_security_headers_present(app):
+    c = app.test_client()
+    r = c.get("/health", headers={"X-Origin-Verify": "cf-secret-xyz"})
+    assert r.headers.get("X-Content-Type-Options") == "nosniff"
+    assert r.headers.get("Referrer-Policy") == "strict-origin-when-cross-origin"
+    assert r.headers.get("X-Frame-Options") == "DENY"
+    assert "frame-ancestors 'none'" in r.headers.get("Content-Security-Policy-Report-Only", "")
+    # HSTS_ENABLED=False → 不送 HSTS
+    assert r.headers.get("Strict-Transport-Security") is None
+
+
+def test_hsts_present_when_enabled():
+    class _Hsts(_Cfg):
+        HSTS_ENABLED = True
+
+    app = create_app(_Hsts)
+    c = app.test_client()
+    r = c.get("/health", headers={"X-Origin-Verify": "cf-secret-xyz"})
+    assert "max-age=" in r.headers.get("Strict-Transport-Security", "")

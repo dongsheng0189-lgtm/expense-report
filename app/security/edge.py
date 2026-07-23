@@ -43,3 +43,23 @@ def register_edge(app):
         if not is_from_cloudflare():
             return jsonify(status="forbidden_origin"), 403
         return None
+
+    @app.after_request
+    def _security_headers(resp):
+        resp.headers.setdefault("X-Content-Type-Options", "nosniff")
+        resp.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        resp.headers.setdefault("X-Frame-Options", "DENY")  # 舊瀏覽器；新版靠 CSP frame-ancestors
+        if app.config.get("HSTS_ENABLED"):
+            resp.headers.setdefault(
+                "Strict-Transport-Security", "max-age=63072000; includeSubDomains"
+            )
+        # CSP 先 Report-Only：不阻擋，只回報。img-src 先放寬（data/blob 供相機/縮圖）。
+        # ⚠️ 改成 enforcing 前，另案確認：R2 縮圖若走跨網域 <img src>，img-src 要加該網域；
+        #    否則縮圖會被擋。style 'unsafe-inline' 因現有大量 inline style="" 需保留。
+        resp.headers.setdefault(
+            "Content-Security-Policy-Report-Only",
+            "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+            "img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'; "
+            "base-uri 'self'; form-action 'self'"
+        )
+        return resp
