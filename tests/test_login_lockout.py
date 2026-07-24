@@ -121,3 +121,23 @@ def test_verify_locks_after_5_wrong_and_returns_429(app):
     r = c.post("/auth/verify", json={"password": "000000", "face_image": "data:x"})
     assert r.status_code == 429
     assert r.get_json()["status"] == "too_many_attempts"
+
+
+def test_record_failure_noop_when_already_locked(app):
+    from app.security.lockout import record_failure
+    from app.models.login_lock import LoginLock
+    from app.models.security_event import SecurityEvent
+    with app.test_request_context():
+        k = "devTOCTOU|203.0.113.10"
+        for _ in range(5):
+            record_failure(k, "x")  # 第 5 次觸鎖：lock_count=1、事件=1、fail_count 歸 0
+        row = LoginLock.query.filter_by(key=k).first()
+        assert row.lock_count == 1
+        assert row.fail_count == 0
+        assert SecurityEvent.query.filter_by(event_type="login_lockout").count() == 1
+        # 鎖定中再呼叫（模擬 TOCTOU 併發漏過 check_locked）→ noop、不二度觸鎖
+        assert record_failure(k, "x") is False
+        row = LoginLock.query.filter_by(key=k).first()
+        assert row.lock_count == 1
+        assert row.fail_count == 0
+        assert SecurityEvent.query.filter_by(event_type="login_lockout").count() == 1

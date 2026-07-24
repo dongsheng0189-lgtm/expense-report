@@ -57,6 +57,14 @@ def record_failure(key, detail=""):
 
     row = _get_or_create_locked(key)
 
+    # 已在鎖定中（TOCTOU：本次取得 row-lock 前已被並發請求鎖定）→ 不再累加/不重複觸鎖或寫事件。
+    lu = row.locked_until
+    if lu is not None:
+        if lu.tzinfo is None:
+            lu = lu.replace(tzinfo=timezone.utc)
+        if lu > now:
+            return False
+
     ws = row.window_start
     if ws is not None and ws.tzinfo is None:
         ws = ws.replace(tzinfo=timezone.utc)
