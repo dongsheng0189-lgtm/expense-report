@@ -1,3 +1,5 @@
+import { reportIfLocationBlocked } from './location_block.js';
+
 async function req(method, url, body) {
   const opts = { method, headers: {} };
   if (body !== undefined) {
@@ -6,6 +8,7 @@ async function req(method, url, body) {
   }
   const res = await fetch(url, opts);
   const data = await res.json().catch(() => ({}));
+  reportIfLocationBlocked(res.status, data);
   return { status: res.status, data };
 }
 
@@ -28,6 +31,8 @@ export const api = {
   deleteStore: (id) => req('DELETE', `/admin/stores/${id}`),
   setStoreActive: (id, active) => req('POST', `/admin/stores/${id}/active`, { active }),
   setStoreViewable: (id, viewable) => req('POST', `/admin/stores/${id}/viewable`, { viewable }),
+  setStoreAllowedIps: (id, ips) => req('POST', `/admin/stores/${id}/allowed-ips`, { ips }),
+  addCurrentStoreIp: (id) => req('POST', `/admin/stores/${id}/allowed-ips/add-current`),
   approveDevice: (id, payload) => req('POST', `/admin/devices/${id}/approve`, payload),
   revokeDevice: (id) => req('POST', `/admin/devices/${id}/revoke`),
   securityOverview: () => req('GET', '/admin/security/overview'),

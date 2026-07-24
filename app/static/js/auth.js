@@ -133,6 +133,12 @@ async function openLoginFlow() {
         else showAppView(identity);
         return;
       }
+      if (data.status === 'location_blocked') {
+        // 地點閘擋在登入前：登入畫面直接顯示（不揭露原因），不落到隱蔽的 NEUTRAL_MSG
+        el.msg.textContent = '目前無法使用';
+        el.submit.disabled = false;
+        return;
+      }
       // 其餘一律隱蔽
       el.msg.textContent = NEUTRAL_MSG;
       el.submit.disabled = false;

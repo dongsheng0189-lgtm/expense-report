@@ -24,12 +24,23 @@ export async function renderStoresPane(container, { onChanged } = {}) {
     catch { list.innerHTML = '<div class="mb-empty-state" style="display:block">載入失敗</div>'; return; }
     list.innerHTML = stores.map((s) => {
       const view = s.viewable !== false, conn = s.active !== false;
+      const ips = Array.isArray(s.allowed_ips) ? s.allowed_ips : [];
+      const ipsText = ips.length ? escapeHtml(ips.join(', ')) : '未設定（該店員工/主管將被擋）';
       return `<article class="mb-store-card" data-id="${s.id}">
         <div class="mb-store-top"><span class="mb-store-code">${escapeHtml(s.code)}</span>
           <span class="mb-store-conn ${conn ? 'on' : 'off'}">${conn ? '對外收單中' : '已停止對外'}</span></div>
         <label class="mb-store-toggle"><input type="checkbox" class="st-view"${view ? ' checked' : ''}>
           <span>顯示於選單／月報表${view ? '' : '（已隱藏，不影響營運）'}</span></label>
         <button class="mb-store-kill${conn ? '' : ' is-off'}" data-act="conn" type="button">${conn ? '停止對外連結（kill-switch）' : '恢復對外連結'}</button>
+        <div class="mb-store-ip">
+          <div class="mb-store-ip-hint">地點限定 IP：<span class="mb-store-ip-cur">${ipsText}</span></div>
+          <input class="mb-store-ip-input" type="text" inputmode="text" autocomplete="off"
+            placeholder="逗號分隔 IP/CIDR，如 1.2.3.4, 5.6.7.0/24" value="${escapeHtml(ips.join(', '))}"
+            aria-label="${escapeHtml(s.code)} 允許 IP">
+          <button class="mb-pw-btn" data-act="ip-save" type="button">儲存允許 IP</button>
+          <button class="mb-pw-btn" data-act="ip-cur" type="button">把目前這條網路設為本店 IP</button>
+          <div class="mb-au-err" data-act="ip-err"></div>
+        </div>
       </article>`;
     }).join('') || '<div class="mb-empty-state" style="display:block">尚無店別</div>';
 
@@ -53,6 +64,25 @@ export async function renderStoresPane(container, { onChanged } = {}) {
           if (status === 200) { mbToast(`${s.code} ${next ? '已恢復對外連結' : '已停止對外連結'}`); draw(); }
           else mbToast('切換失敗');
         } catch { mbToast('切換失敗'); }
+      });
+      const ipErr = card.querySelector('[data-act="ip-err"]');
+      card.querySelector('[data-act="ip-save"]').addEventListener('click', async () => {
+        ipErr.textContent = '';
+        const input = card.querySelector('.mb-store-ip-input');
+        const ips = (input.value || '').split(',').map((x) => x.trim()).filter(Boolean);
+        try {
+          const { status, data } = await api.setStoreAllowedIps(id, ips);
+          if (status === 200 && data.status === 'ok') { mbToast(`${s.code} 已更新允許 IP`); if (onChanged) onChanged(); draw(); }
+          else ipErr.textContent = (data && data.message) || '更新失敗';
+        } catch { ipErr.textContent = '更新失敗，請重試'; }
+      });
+      card.querySelector('[data-act="ip-cur"]').addEventListener('click', async () => {
+        ipErr.textContent = '';
+        try {
+          const { status, data } = await api.addCurrentStoreIp(id);
+          if (status === 200 && data.status === 'ok') { mbToast(`已加入目前 IP：${data.added}`); if (onChanged) onChanged(); draw(); }
+          else ipErr.textContent = (data && data.message) || '加入失敗';
+        } catch { ipErr.textContent = '加入失敗，請重試'; }
       });
     });
   };

@@ -155,11 +155,22 @@ export async function showAdminPanel(identity) {
       const linkBtn = conn
         ? `<button class="wk-btn wk-btn-danger-soft" data-conn="${s.id}" data-active="1" type="button">關閉對外連結</button>`
         : `<button class="wk-btn wk-btn-ok-soft" data-conn="${s.id}" data-active="0" type="button">開啟對外連結</button>`;
+      const ips = Array.isArray(s.allowed_ips) ? s.allowed_ips : [];
+      const ipsText = ips.length ? escapeHtml(ips.join(', ')) : '未設定（該店員工/主管將被擋）';
       return `<tr>
         <td><span class="wk-sc-code">${escapeHtml(s.code)}</span></td>
         <td>${st}</td>
         <td><label class="wk-chk-inline"><input type="checkbox" class="st-viewable" data-id="${s.id}"${view ? ' checked' : ''}>顯示於選單／月報表<span class="wk-chk-note">${view ? '' : '（已隱藏，不影響營運）'}</span></label></td>
         <td>${linkBtn}</td>
+        <td class="wk-store-ip-cell">
+          <div class="wk-store-ip-cur">${ipsText}</div>
+          <div class="wk-store-ip-edit">
+            <input class="wk-input wk-store-ip-input" data-id="${s.id}" type="text" autocomplete="off"
+              placeholder="逗號分隔 IP/CIDR" value="${escapeHtml(ips.join(', '))}" aria-label="${escapeHtml(s.code)} 允許 IP">
+            <button class="wk-btn wk-btn-primary" data-ip-save="${s.id}" type="button">儲存</button>
+            <button class="wk-btn wk-btn-secondary" data-ip-cur="${s.id}" type="button">設為目前 IP</button>
+          </div>
+        </td>
       </tr>`;
     }).join('');
     container.innerHTML = `
@@ -167,8 +178,8 @@ export async function showAdminPanel(identity) {
         <span class="wk-filter-label">「檢視顯示」與「對外連結」為兩個獨立控制，僅經理可改</span></div></div>
       <div class="wk-page-body">
         <div class="wk-card"><div class="table-wrap"><table class="wk-store-table">
-          <thead><tr><th style="width:110px">店別</th><th style="width:120px">對外狀態</th><th>檢視顯示（選單／月報表）</th><th>對外連結（kill-switch）</th></tr></thead>
-          <tbody id="store-tbody">${rows || '<tr><td colspan="4" class="wk-empty">尚無店別</td></tr>'}</tbody>
+          <thead><tr><th style="width:110px">店別</th><th style="width:120px">對外狀態</th><th>檢視顯示（選單／月報表）</th><th>對外連結（kill-switch）</th><th>地點限定 IP</th></tr></thead>
+          <tbody id="store-tbody">${rows || '<tr><td colspan="5" class="wk-empty">尚無店別</td></tr>'}</tbody>
         </table></div></div>
         <div class="wk-grid-2">
           <div class="wk-card"><div class="wk-card-head"><span class="wk-card-title">新增店</span></div>
@@ -178,7 +189,8 @@ export async function showAdminPanel(identity) {
             </div><div class="wk-msg" id="st-msg"></div></div></div>
           <div class="wk-card"><div class="wk-card-body wk-legend-hint">
             「<b>檢視顯示</b>」打勾＝這家店會出現在選店選單／月報表；取消只是隱藏，不影響營運。<br>
-            「<b>對外連結</b>」關閉＝該店所有人員／主管立即被擋在計算機最外層（真正停用該店）。<br>兩者互不影響，可各自單獨切換。
+            「<b>對外連結</b>」關閉＝該店所有人員／主管立即被擋在計算機最外層（真正停用該店）。<br>
+            「<b>地點限定 IP</b>」＝員工／主管只能從清單內 IP/CIDR 登入使用；未設定視同該店全被擋（fail-closed）。會計／經理不受限。<br>兩兩互不影響，可各自單獨切換。
           </div></div>
         </div>
       </div>`;
@@ -218,6 +230,43 @@ export async function showAdminPanel(identity) {
           if (status === 200 && data.status === 'ok') { await refreshStores(); renderActiveTab(); }
           else { msg.style.color = '#c62828'; msg.textContent = '切換失敗'; }
         } catch (e) { msg.style.color = '#c62828'; msg.textContent = '切換失敗，請重試'; }
+      });
+    });
+    // 地點限定 IP：儲存（覆蓋整份清單）
+    container.querySelectorAll('button[data-ip-save]').forEach((b) => {
+      b.addEventListener('click', async () => {
+        msg.textContent = '';
+        const id = parseInt(b.dataset.ipSave, 10);
+        const input = container.querySelector(`input.wk-store-ip-input[data-id="${id}"]`);
+        const ips = (input.value || '').split(',').map((x) => x.trim()).filter(Boolean);
+        try {
+          const { status, data } = await api.setStoreAllowedIps(id, ips);
+          if (status === 200 && data.status === 'ok') { await refreshStores(); renderActiveTab(); }
+          else { msg.style.color = '#c62828'; msg.textContent = (data && data.message) || '更新失敗'; }
+        } catch (e) { msg.style.color = '#c62828'; msg.textContent = '更新失敗，請重試'; }
+      });
+    });
+    // 地點限定 IP：把目前這條網路加入允許清單
+    // 注意：成功後不呼叫 renderActiveTab()（會整段 innerHTML 重繪、蓋掉 #st-msg 剛設的提示，
+    // 跟其餘 handler 的「先設訊息、必失效」問題一樣），改為就地更新該列 + state.stores，讓提示看得到。
+    container.querySelectorAll('button[data-ip-cur]').forEach((b) => {
+      b.addEventListener('click', async () => {
+        msg.textContent = '';
+        const id = parseInt(b.dataset.ipCur, 10);
+        try {
+          const { status, data } = await api.addCurrentStoreIp(id);
+          if (status === 200 && data.status === 'ok') {
+            const ips = data.allowed_ips || [];
+            state.stores = state.stores.map((x) => (x.id === id ? { ...x, allowed_ips: ips } : x));
+            const input = container.querySelector(`input.wk-store-ip-input[data-id="${id}"]`);
+            const cell = input && input.closest('td.wk-store-ip-cell');
+            if (cell) {
+              cell.querySelector('.wk-store-ip-cur').textContent = ips.length ? ips.join(', ') : '未設定（該店員工/主管將被擋）';
+              input.value = ips.join(', ');
+            }
+            msg.style.color = '#2e7d32'; msg.textContent = `已加入目前 IP：${data.added}`;
+          } else { msg.style.color = '#c62828'; msg.textContent = (data && data.message) || '加入失敗'; }
+        } catch (e) { msg.style.color = '#c62828'; msg.textContent = '加入失敗，請重試'; }
       });
     });
     container.querySelector('#st-add').addEventListener('click', async () => {

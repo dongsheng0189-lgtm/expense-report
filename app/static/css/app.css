@@ -687,6 +687,10 @@ tr[data-status="rejected"] .wk-status { background: var(--wk-bad-soft); color: v
 .wk-add-row .wk-input::placeholder{ text-transform:none; letter-spacing:0; font-weight:400; color:var(--wk-faint); }
 .wk-legend-hint{ font-size:12.5px; color:var(--wk-muted); line-height:1.8; }
 .wk-legend-hint b{ color:var(--wk-ink); }
+.wk-store-ip-cell{ min-width:260px; }
+.wk-store-ip-cur{ font-size:12.5px; color:var(--wk-muted); margin-bottom:6px; font-variant-numeric:tabular-nums; }
+.wk-store-ip-edit{ display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
+.wk-store-ip-edit .wk-store-ip-input{ width:180px; }
 
 /* ---- 稽核 view（Task 5）----
    經理端（唯讀）：值逐字取自原型 manager-desktop.html:308-348（.audit-table/.day-head/.doc-cell/
@@ -1189,3 +1193,10 @@ tr[data-status="rejected"] .wk-status { background: var(--wk-bad-soft); color: v
 .mb-store-add input{ width:100%; min-height:44px; border:1px solid var(--wk-line); border-radius:var(--wk-radius-sm);
   background:var(--wk-surface-2); padding:0 12px; font-size:15px; color:var(--wk-ink); margin-bottom:10px;
   text-transform:uppercase; }
+
+/* 店卡片內：地點限定 IP 維護（Task 5，Phase 2 地點閘）。沿用 .mb-store-card 內既有間距與 .mb-pw-btn 按鈕。 */
+.mb-store-ip{ border-top:1px solid var(--wk-line-soft); padding-top:11px; display:flex; flex-direction:column; gap:8px; }
+.mb-store-ip-hint{ font-size:12.5px; color:var(--wk-muted); line-height:1.5; }
+.mb-store-ip-cur{ font-weight:600; color:var(--wk-ink); font-variant-numeric:tabular-nums; }
+.mb-store-ip-input{ width:100%; min-height:42px; border:1px solid var(--wk-line); border-radius:var(--wk-radius-sm);
+  background:var(--wk-surface-2); padding:0 12px; font-size:14px; color:var(--wk-ink); }

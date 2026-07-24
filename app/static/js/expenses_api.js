@@ -1,6 +1,10 @@
+import { reportIfLocationBlocked } from './location_block.js';
+
 async function jsonFetch(url, opts) {
   const res = await fetch(url, opts);
-  return { status: res.status, data: await res.json().catch(() => ({})) };
+  const data = await res.json().catch(() => ({}));
+  reportIfLocationBlocked(res.status, data);
+  return { status: res.status, data };
 }
 export const captureUpload = (image) => jsonFetch('/expenses', {
   method: 'POST', headers: { 'Content-Type': 'application/json' },
