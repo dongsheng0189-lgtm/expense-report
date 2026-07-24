@@ -78,3 +78,64 @@ def test_ack_marks_all_unread(app):
         assert SecurityEvent.query.filter(SecurityEvent.acknowledged_at.is_(None)).count() == 0
         one = SecurityEvent.query.first()
         assert one.acknowledged_by == ids["sa"]
+
+
+def test_unlock_deletes_lock(app):
+    ids = _base(app)
+    with app.app_context():
+        db.session.add(LoginLock(key="devX|9.9.9.9", lock_count=1,
+                                 locked_until=_now() + timedelta(minutes=20)))
+        db.session.commit()
+        lid = LoginLock.query.filter_by(key="devX|9.9.9.9").first().id
+    c = _login_as(app, ids["sa"])
+    r = c.post(f"/admin/security/locks/{lid}/unlock")
+    assert r.status_code == 200 and r.get_json()["status"] == "ok"
+    with app.app_context():
+        assert LoginLock.query.get(lid) is None
+
+
+def test_unlock_404_when_missing(app):
+    ids = _base(app)
+    c = _login_as(app, ids["sa"])
+    r = c.post("/admin/security/locks/99999/unlock")
+    assert r.status_code == 404
+
+
+def test_block_device_revokes(app):
+    ids = _base(app)
+    with app.app_context():
+        d = Device(client_uid="devLost", is_approved=True)
+        db.session.add(d); db.session.commit()
+        db.session.add(LoginLock(key="devLost|8.8.8.8", lock_count=1,
+                                 locked_until=_now() + timedelta(minutes=20)))
+        db.session.commit()
+        lid = LoginLock.query.filter_by(key="devLost|8.8.8.8").first().id
+    c = _login_as(app, ids["sa"])
+    r = c.post(f"/admin/security/locks/{lid}/block-device")
+    assert r.status_code == 200 and r.get_json()["status"] == "ok"
+    with app.app_context():
+        assert Device.query.filter_by(client_uid="devLost").first().is_revoked is True
+
+
+def test_block_device_400_when_no_device(app):
+    ids = _base(app)
+    with app.app_context():
+        db.session.add(LoginLock(key="-|7.7.7.7", lock_count=1,
+                                 locked_until=_now() + timedelta(minutes=20)))
+        db.session.commit()
+        lid = LoginLock.query.filter_by(key="-|7.7.7.7").first().id
+    c = _login_as(app, ids["sa"])
+    r = c.post(f"/admin/security/locks/{lid}/block-device")
+    assert r.status_code == 400
+    assert "裝置" in r.get_json()["message"]
+
+
+def test_lock_actions_and_ack_forbidden_for_non_super_admin(app):
+    ids = _base(app)
+    c = _login_as(app, ids["mgr"], uid="devSA")
+    r1 = c.post("/admin/security/ack")
+    r2 = c.post("/admin/security/locks/1/unlock")
+    r3 = c.post("/admin/security/locks/1/block-device")
+    assert r1.status_code == 403
+    assert r2.status_code == 403
+    assert r3.status_code == 403

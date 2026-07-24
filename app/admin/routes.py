@@ -472,3 +472,36 @@ def security_ack():
     )
     db.session.commit()
     return jsonify(status="ok", unack_count=0)
+
+
+def _revoke_device_row(device):
+    """撤銷裝置（與 revoke_device 端點同效果：擋掉 is_device_authorized）。"""
+    device.is_revoked = True
+
+
+@admin_bp.post("/security/locks/<int:lock_id>/unlock")
+@role_required("super_admin")
+def security_unlock(lock_id):
+    row = db.session.get(LoginLock, lock_id)
+    if row is None:
+        return jsonify(status="error", message="lock not found"), 404
+    db.session.delete(row)
+    db.session.commit()
+    return jsonify(status="ok")
+
+
+@admin_bp.post("/security/locks/<int:lock_id>/block-device")
+@role_required("super_admin")
+def security_block_device(lock_id):
+    row = db.session.get(LoginLock, lock_id)
+    if row is None:
+        return jsonify(status="error", message="lock not found"), 404
+    uid, _, _ip = (row.key or "").partition("|")
+    if not uid or uid == "-":
+        return jsonify(status="error", message="此鎖定無對應裝置（可能為 seed 期或無裝置 cookie）"), 400
+    dev = Device.query.filter_by(client_uid=uid).first()
+    if dev is None:
+        return jsonify(status="error", message="此鎖定無對應裝置（查無此裝置）"), 400
+    _revoke_device_row(dev)
+    db.session.commit()
+    return jsonify(status="ok")
