@@ -7,6 +7,7 @@ import { renderLogs } from './admin_logs.js';
 import { renderMonthReport } from './month_report.js';
 import { periodsApi } from './periods_api.js';
 import { wkConfirm } from './wk_modal.js';
+import { renderSecurity } from './admin_security.js';
 
 const root = () => document.getElementById('modal-root');
 
@@ -35,6 +36,7 @@ export async function showAdminPanel(identity) {
     { key: 'accounts', label: '帳號' },
     { key: 'devices', label: '裝置' },
     { key: 'logs', label: '操作記錄' },
+    ...(isSuper ? [{ key: 'security', label: '資安' }] : []),
     { key: 'mypw', label: '我的密碼' },
   ];
 
@@ -48,6 +50,7 @@ export async function showAdminPanel(identity) {
     accounts: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-7 8-7s8 3 8 7"/>',
     devices: '<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/>',
     logs: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
+    security: '<path d="M12 3l7 3v5c0 4.6-3 8.4-7 10-4-1.6-7-5.4-7-10V6z"/><path d="M9.5 12l1.8 1.8L15 10"/>',
     mypw: '<rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>',
   };
 
@@ -330,6 +333,7 @@ export async function showAdminPanel(identity) {
     else if (state.tab === 'stores') renderStores(body);
     else if (state.tab === 'report') renderReport(body);
     else if (state.tab === 'closing') renderClosing(body);
+    else if (state.tab === 'security') renderSecurity(body, {});
     else if (state.tab === 'mypw') renderMyPassword(body);
   }
 

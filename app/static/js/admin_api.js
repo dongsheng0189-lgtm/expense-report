@@ -29,6 +29,10 @@ export const api = {
   setStoreViewable: (id, viewable) => req('POST', `/admin/stores/${id}/viewable`, { viewable }),
   approveDevice: (id, payload) => req('POST', `/admin/devices/${id}/approve`, payload),
   revokeDevice: (id) => req('POST', `/admin/devices/${id}/revoke`),
+  securityOverview: () => req('GET', '/admin/security/overview'),
+  securityAck: () => req('POST', '/admin/security/ack'),
+  securityUnlock: (id) => req('POST', `/admin/security/locks/${id}/unlock`),
+  securityBlockDevice: (id) => req('POST', `/admin/security/locks/${id}/block-device`),
   changeMyPassword: (oldp, newp) =>
     req('POST', '/admin/me/password', { old_password: oldp, new_password: newp }),
   auditPending: (storeId) => req('GET', withStore('/audit/pending', storeId)),

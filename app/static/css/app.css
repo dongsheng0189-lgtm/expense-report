@@ -989,7 +989,7 @@ tr[data-status="rejected"] .wk-status { background: var(--wk-bad-soft); color: v
 .mb-toptabs::-webkit-scrollbar{ display:none; }
 .mb-toptab{ flex:none; min-height:46px; padding:0 14px; border:0; background:none;
   color:var(--wk-muted); font-weight:600; font-size:15.5px; white-space:nowrap;
-  border-bottom:2.5px solid transparent; margin-bottom:-1px; }
+  border-bottom:2.5px solid transparent; margin-bottom:-1px; position:relative; }
 .mb-toptab.active{ color:var(--wk-accent-ink); border-bottom-color:var(--wk-accent); }
 /* segmented 子分頁（原型 .subtabs/.subtab；稽核用 待稽核/總表） */
 .mb-subtabs{ display:flex; gap:4px; padding:4px; margin-bottom:12px;

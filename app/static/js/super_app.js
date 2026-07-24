@@ -12,11 +12,15 @@ import { renderLogs } from './admin_logs.js';
 import { renderMonthReport } from './month_report.js';
 import { periodsApi } from './periods_api.js';
 import { renderStoresPane } from './super_stores_mobile.js';
+import { renderSecurity } from './admin_security.js';
 
 const root = () => document.getElementById('modal-root');
 // 分頁順序對齊原型（稽核 首、月結 預設選中）
-const TABS = ['audit', 'month', 'stores', 'accounts', 'devices', 'logs', 'mypw'];
-const LABELS = { audit: '稽核', month: '月結', stores: '店別', accounts: '帳號', devices: '裝置', logs: '操作記錄', mypw: '我的密碼' };
+const TABS = ['audit', 'month', 'stores', 'accounts', 'devices', 'logs', 'security', 'mypw'];
+const LABELS = {
+  audit: '稽核', month: '月結', stores: '店別', accounts: '帳號', devices: '裝置',
+  logs: '操作記錄', security: '資安', mypw: '我的密碼',
+};
 
 export function showSuperApp(identity) {
   const saved = Number(localStorage.getItem('admin_store_id'));
@@ -25,7 +29,7 @@ export function showSuperApp(identity) {
   const paneHtml = TABS.map((t) =>
     `<section class="mb-pane${t === state.tab ? ' active' : ''}" id="mb-pane-${t}" aria-label="${LABELS[t]}"></section>`).join('');
   const tabBtns = TABS.map((t) =>
-    `<button class="mb-toptab${t === state.tab ? ' active' : ''}" data-tab="${t}" type="button">${LABELS[t]}</button>`).join('');
+    `<button class="mb-toptab${t === state.tab ? ' active' : ''}" data-tab="${t}" type="button">${LABELS[t]}${t === 'security' ? '<span class="mb-badge zero" id="mb-security-badge">0</span>' : ''}</button>`).join('');
 
   root().innerHTML = `
     <div class="mb-app" id="mb-app">
@@ -78,6 +82,9 @@ export function showSuperApp(identity) {
     } else if (name === 'logs') {
       el.innerHTML = '<div class="mb-pane-title" style="padding:12px 14px 0">操作記錄</div><div class="mb-admin-embed"></div>';
       renderLogs(el.querySelector('.mb-admin-embed'), identity, state.storeId);
+    } else if (name === 'security') {
+      el.innerHTML = '<div class="mb-pane-title" style="padding:12px 14px 0">資安</div><div class="mb-admin-embed"></div>';
+      renderSecurity(el.querySelector('.mb-admin-embed'), { onCountChange: setSecurityBadge });
     } else if (name === 'mypw') {
       renderMyPasswordPane(el);
     }
@@ -178,5 +185,17 @@ export function showSuperApp(identity) {
     renderStoresPane(el, { onChanged: refreshStores });   // 顯示切換/新增店後刷新抬頭選店
   }
 
+  // 資安 tab 紅點：比照 employee_app.js setConfirmBadge，掛載時打一次取未讀數（前端不輪詢）。
+  function setSecurityBadge(n) {
+    const b = document.getElementById('mb-security-badge');
+    if (!b) return;
+    b.textContent = String(n);
+    b.classList.toggle('zero', !n);
+  }
+
   refreshStores().then(() => { renderPane(state.tab); });   // 進站預設月結
+  // 掛載時一次性取資安未讀數（非切進資安 tab 也要看到紅點）；不輪詢。
+  api.securityOverview().then(({ data }) => {
+    if (data && typeof data.unack_count === 'number') setSecurityBadge(data.unack_count);
+  }).catch(() => {});
 }
