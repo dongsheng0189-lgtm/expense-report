@@ -49,11 +49,14 @@ def create_store():
 @role_required("manager", "super_admin")
 def list_stores():
     # 經理與主管皆回全部店：主管改「本店帳號」的店別時需要目標店清單（店代碼非敏感資料）。
+    # allowed_ips（地點閘白名單）只回給 super_admin：主管不該知道此功能存在，由經理把關。
+    actor = current_user()
+    is_super = actor is not None and actor.role == "super_admin"
     stores = Store.query.order_by(Store.id).all()
     return jsonify(status="ok", stores=[
         {"id": s.id, "name": s.name, "code": s.code,
          "active": s.active, "viewable": s.viewable,
-         "allowed_ips": s.get_allowed_ips()} for s in stores
+         **({"allowed_ips": s.get_allowed_ips()} if is_super else {})} for s in stores
     ])
 
 

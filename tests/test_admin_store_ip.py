@@ -76,3 +76,17 @@ def test_add_current_forbidden_for_manager(app):
     c = _login_as(app, ids["mgr"])
     r = c.post(f"/admin/stores/{ids['store']}/allowed-ips/add-current")
     assert r.status_code == 403
+
+
+def test_manager_stores_response_hides_allowed_ips(app):
+    # 主管完全不該知道白名單功能存在：GET /admin/stores 對 manager 不得夾帶 allowed_ips
+    ids = _seed(app)
+    with app.app_context():
+        db.session.get(Store, ids["store"]).set_allowed_ips(["1.2.3.4"]); db.session.commit()
+    mgr = _login_as(app, ids["mgr"])
+    for row in mgr.get("/admin/stores").get_json()["stores"]:
+        assert "allowed_ips" not in row          # 主管看不到、不知有此功能
+    # super_admin 仍看得到（把關者）
+    sa = _login_as(app, ids["sa"])
+    sa_row = [x for x in sa.get("/admin/stores").get_json()["stores"] if x["id"] == ids["store"]][0]
+    assert sa_row["allowed_ips"] == ["1.2.3.4"]
