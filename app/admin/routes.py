@@ -519,6 +519,10 @@ def delete_user(user_id):
     if not _manages(actor, target):
         return jsonify(status="error", message="forbidden"), 403
     if target.role == "super_admin":
+        # Defence-in-depth（同 set_user_active）：目前結構上被上方自我守門完全遮蔽而不可達：
+        # 能走到這裡且 target != actor 的 actor 自己必為在職 super_admin（current_user 要求
+        # active=True），故 others>=1；而 actor == target 早已被自我守門 400 攔下。刻意保留，
+        # 避免未來若重構自我守門時「最後一位 super_admin」的保護被悄悄拿掉而無人察覺。
         others = User.query.filter(
             User.role == "super_admin", User.active.is_(True), User.id != target.id,
         ).count()

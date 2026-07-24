@@ -85,3 +85,32 @@ def test_manager_can_delete_own_employee_not_others(app):
     assert c.post(f"/admin/users/{ids['emp']}/delete").status_code == 200      # 本店員工可刪
     assert c.post(f"/admin/users/{bemp_id}/delete").status_code == 403         # 他店員工不可
     assert c.post(f"/admin/users/{ids['sa']}/delete").status_code == 403       # 經理不可刪
+
+
+def test_delete_404_when_missing(app):
+    ids = _seed(app)
+    c = _login_as(app, ids["sa"])
+    assert c.post("/admin/users/999999/delete").status_code == 404
+
+
+def test_delete_idempotent_keeps_timestamp(app):
+    ids = _seed(app)
+    c = _login_as(app, ids["sa"])
+    assert c.post(f"/admin/users/{ids['emp']}/delete").status_code == 200
+    with app.app_context():
+        from app.models.user import User
+        first = db.session.get(User, ids["emp"]).deleted_at
+    assert c.post(f"/admin/users/{ids['emp']}/delete").status_code == 200
+    with app.app_context():
+        from app.models.user import User
+        assert db.session.get(User, ids["emp"]).deleted_at == first  # 不重設時間
+
+
+def test_super_admin_can_delete_non_last_super_admin(app):
+    ids = _seed(app)
+    with app.app_context():
+        sa2 = User(name="老闆二", role="super_admin", store_id=None); sa2.set_password("555555")
+        db.session.add(sa2); db.session.commit()
+        sa2_id = sa2.id
+    c = _login_as(app, ids["sa"])
+    assert c.post(f"/admin/users/{sa2_id}/delete").status_code == 200  # 非最後一位 → 可刪

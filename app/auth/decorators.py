@@ -7,7 +7,7 @@ def current_user():
     uid = session.get("user_id")
     if not uid:
         return None
-    return User.query.filter_by(id=uid, active=True).first()
+    return User.query.filter_by(id=uid, active=True).filter(User.deleted_at.is_(None)).first()
 
 
 def role_required(*roles):
