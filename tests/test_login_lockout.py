@@ -141,3 +141,19 @@ def test_record_failure_noop_when_already_locked(app):
         assert row.lock_count == 1
         assert row.fail_count == 0
         assert SecurityEvent.query.filter_by(event_type="login_lockout").count() == 1
+
+
+def test_pin_correct_states_do_not_count_toward_lock(app):
+    # 「密碼已正確」之後的狀態（need_face_enroll）不計入鎖定 → 不誤鎖合法使用者。
+    # 連打 6 次正確 PIN（未建臉）應永遠 need_face_enroll，絕不變 429。
+    from app.models.user import User
+    from app.models.store import Store
+    with app.app_context():
+        s = Store(name="TP2", code="TP2"); db.session.add(s); db.session.flush()
+        u = User(name="e2", role="employee", store_id=s.id); u.set_password("111111")
+        db.session.add(u); db.session.commit()  # 不設 face_encoding → need_face_enroll
+    c = app.test_client()
+    for _ in range(6):
+        r = c.post("/auth/verify", json={"password": "111111", "face_image": "data:x"})
+        assert r.status_code == 200
+        assert r.get_json()["status"] == "need_face_enroll"

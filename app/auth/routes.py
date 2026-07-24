@@ -118,7 +118,8 @@ def verify():
 
     face_enrolled = [u for u in pin_users if u.face_encoding is not None]
     if not face_enrolled:
-        return _fail({"status": "need_face_enroll"})
+        # 密碼已正確、只是尚未建臉 → 非認證失敗，不計入鎖定（避免誤鎖合法使用者）。
+        return jsonify(status="need_face_enroll")
     if not face_image:
         return _fail({"status": "face_mismatch"})
 
@@ -135,7 +136,8 @@ def verify():
         return _fail({"status": "ambiguous" if info.get("ambiguous") else "face_mismatch"})
 
     if matched.store_id and matched.store and not matched.store.active:
-        return _fail({"status": "store_disabled"})
+        # 密碼+人臉皆正確、只是店已停用 → 非認證失敗，不計入鎖定。
+        return jsonify(status="store_disabled")
 
     clear_attempts(key)
     login(matched)
