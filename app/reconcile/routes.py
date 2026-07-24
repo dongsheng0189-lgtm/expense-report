@@ -4,6 +4,7 @@ from flask import request, jsonify
 
 from app.extensions import db
 from app.models import Expense, Store, Category, User
+from app.models.user import display_name
 from app.auth.decorators import role_required, current_user
 from app.audit.log import record_reconcile, record_reject, snapshot, log_edit_if_changed
 from app.storage.r2 import get_storage
@@ -26,7 +27,7 @@ def _maps(rows):
     # 店別顯示一律用英文代號（code），全系統不露店名（user 決策：全部用代號）
     stores = {s.id: s.code for s in Store.query.filter(Store.id.in_(sids)).all()} if sids else {}
     cats = {c.id: c.name for c in Category.query.filter(Category.id.in_(cids)).all()} if cids else {}
-    users = {u.id: u.name for u in User.query.filter(User.id.in_(uids)).all()} if uids else {}
+    users = {u.id: display_name(u) for u in User.query.filter(User.id.in_(uids)).all()} if uids else {}
     return stores, cats, users
 
 

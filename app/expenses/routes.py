@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 from flask import request, jsonify, current_app
 from app.extensions import db
 from app.models import Expense, Category, User, AuditLog, Handover
+from app.models.user import display_name
 from app.auth.decorators import current_user
 from app.audit.log import snapshot, log_edit_if_changed
 from app.images.image_utils import process_upload_image_async
@@ -77,7 +78,7 @@ def pending():
             .order_by(Expense.created_at.desc()).all())
     storage = get_storage()
     uids = {e.created_by for e in rows} | {e.last_modified_by for e in rows if e.last_modified_by}
-    names = {u.id: u.name for u in User.query.filter(User.id.in_(uids)).all()} if uids else {}
+    names = {u.id: display_name(u) for u in User.query.filter(User.id.in_(uids)).all()} if uids else {}
     return jsonify(status="ok",
                     expenses=[serialize_expense(e, storage, with_main=True, name_by_id=names) for e in rows])
 
@@ -91,7 +92,7 @@ def detail(eid):
     if err:
         return err
     uids = {e.created_by} | ({e.last_modified_by} if e.last_modified_by else set())
-    names = {u.id: u.name for u in User.query.filter(User.id.in_(uids)).all()} if uids else {}
+    names = {u.id: display_name(u) for u in User.query.filter(User.id.in_(uids)).all()} if uids else {}
     return jsonify(status="ok", expense=serialize_expense(e, get_storage(), with_main=True, name_by_id=names))
 
 
@@ -128,7 +129,7 @@ def logs(eid):
     rows = (AuditLog.query.filter_by(expense_id=eid)
             .order_by(AuditLog.ts.asc(), AuditLog.id.asc()).all())
     uids = {r.actor_user_id for r in rows}
-    names = {u.id: u.name for u in User.query.filter(User.id.in_(uids)).all()} if uids else {}
+    names = {u.id: display_name(u) for u in User.query.filter(User.id.in_(uids)).all()} if uids else {}
     # 解析軌跡涉及的分類 id→名稱（before/after 存的是 category_id）
     cids = set()
     for r in rows:

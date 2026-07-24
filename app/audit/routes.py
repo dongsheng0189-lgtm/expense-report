@@ -2,6 +2,7 @@ from datetime import datetime, timezone, timedelta
 from flask import request, jsonify
 from app.extensions import db
 from app.models import Expense, Store, Handover, User, Category, AuditLog
+from app.models.user import display_name
 from app.auth.decorators import current_user, role_required
 from app.expenses.tasks import _valid_category_id
 from app.expenses.logic import iso_utc, format_doc_no
@@ -86,7 +87,7 @@ def _audit_maps(expenses):
     uids |= {e.created_by for e in expenses}
     uids |= {e.last_modified_by for e in expenses if e.last_modified_by}
     cids = {e.category_id for e in expenses if e.category_id}
-    names = {u.id: u.name for u in User.query.filter(User.id.in_(uids)).all()} if uids else {}
+    names = {u.id: display_name(u) for u in User.query.filter(User.id.in_(uids)).all()} if uids else {}
     cats = {c.id: c.name for c in Category.query.filter(Category.id.in_(cids)).all()} if cids else {}
     # 哪些單有 AuditLog（含純改備註那種不會動 last_modified_at 的）——軌跡按鈕要不要顯示靠這個判斷
     eids = [e.id for e in expenses]
@@ -390,7 +391,7 @@ def audit_logs():
         q = q.filter(AuditLog.actor_user_id == actor_id)
     rows = q.order_by(AuditLog.ts.desc(), AuditLog.id.desc()).all()
     uids = {lg.actor_user_id for lg, _ in rows}
-    names = {u.id: u.name for u in User.query.filter(User.id.in_(uids)).all()} if uids else {}
+    names = {u.id: display_name(u) for u in User.query.filter(User.id.in_(uids)).all()} if uids else {}
     items = [{"expense_id": lg.expense_id, "summary": exp.summary,
               "doc_no": format_doc_no(exp.business_date, exp.day_seq),
               "actor_name": names.get(lg.actor_user_id),

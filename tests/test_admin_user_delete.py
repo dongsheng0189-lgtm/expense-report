@@ -114,3 +114,31 @@ def test_super_admin_can_delete_non_last_super_admin(app):
         sa2_id = sa2.id
     c = _login_as(app, ids["sa"])
     assert c.post(f"/admin/users/{sa2_id}/delete").status_code == 200  # 非最後一位 → 可刪
+
+
+def test_creator_name_marked_left_after_delete(app):
+    # 實作對齊：專案內沒有 `GET /expenses?store_id=` 這種店範圍清單端點
+    # （/expenses/pending 只回「本人」自己的暫存單）。改用實際存在、同樣會帶
+    # created_by_name（經 serialize_expense）的店範圍清單 `/audit/pending`
+    # （manager/super_admin 專用，query 帶 store_id），核心斷言不變：
+    # 已軟刪建立者的 created_by_name 帶「（已離職）」。
+    from datetime import date
+    from decimal import Decimal
+    from app.models.expense import Expense
+    ids = _seed(app)
+    now = datetime.now(timezone.utc)
+    with app.app_context():
+        e = Expense(store_id=ids["store"], created_by=ids["emp"], status="submitted",
+                    created_at=now, business_date=date(2026, 7, 24),
+                    amount=Decimal("100"), submitted_at=now)
+        db.session.add(e); db.session.commit()
+    # 軟刪該建立者
+    _login_as(app, ids["sa"]).post(f"/admin/users/{ids['emp']}/delete")
+    # 稽核清單（會回 created_by_name）應帶「（已離職）」
+    c = _login_as(app, ids["sa"])
+    r = c.get(f"/audit/pending?store_id={ids['store']}")
+    assert r.status_code == 200
+    names = [it.get("created_by_name")
+             for g in r.get_json().get("groups", [])
+             for it in g.get("items", [])]
+    assert any(n and "（已離職）" in n for n in names)
