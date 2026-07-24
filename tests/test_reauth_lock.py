@@ -81,3 +81,23 @@ def test_reverify_no_session(app):
     c = app.test_client(); c.set_cookie("device_uid", "dev")
     r = c.post("/auth/reverify", json={"password": "111111"})
     assert r.status_code == 401 and r.get_json()["status"] == "not_logged_in"
+
+
+def test_reverify_wrong_pin_locks_after_threshold(app):
+    # reverify 連錯達門檻 → 觸發 P2-b① 鎖定 → 回 429
+    c = _client(app, app._ids["sa"], last_offset=360)
+    for _ in range(5):
+        c.post("/auth/reverify", json={"password": "000000"})
+    r = c.post("/auth/reverify", json={"password": "000000"})
+    assert r.status_code == 429 and r.get_json()["status"] == "too_many_attempts"
+
+
+def test_reverify_rejects_other_users_pin(app):
+    # 登入身分為 sa（PIN 111111）；用 emp 的 PIN 222222 解鎖應失敗、不得換人
+    c = _client(app, app._ids["sa"], last_offset=360)
+    r = c.post("/auth/reverify", json={"password": "222222"})  # 別人的 PIN
+    assert r.get_json()["status"] == "wrong_password"
+    # 仍鎖定、session 仍是 sa
+    assert c.get("/admin/users").get_json()["status"] == "reauth_required"
+    with c.session_transaction() as s:
+        assert s.get("user_id") == app._ids["sa"]

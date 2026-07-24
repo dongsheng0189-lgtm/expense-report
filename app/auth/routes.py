@@ -158,6 +158,10 @@ def verify():
 
 
 @auth_bp.post("/reverify")
+@limiter.limit(
+    "20 per minute",
+    exempt_when=lambda: current_app.config.get("TESTING"),
+)
 def reverify():
     """短閒置鎖解鎖：只收 PIN，驗證 session 內同一使用者；不清/不發 session。"""
     uid = session.get("user_id")
