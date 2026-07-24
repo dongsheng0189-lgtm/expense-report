@@ -91,7 +91,7 @@ def _candidate_users():
     """公務機模式：裝置一經核准（由 device gate 保證），任一在職帳號皆為登入候選，
     不再受裝置所屬店別限制。登入以密碼先過濾、再用人臉在密碼吻合者中找最接近的帳號；
     帳號之間以密碼區分（同密碼且同臉才會判為撞臉 ambiguous）。"""
-    return User.query.filter_by(active=True).all()
+    return User.query.filter(User.active.is_(True), User.deleted_at.is_(None)).all()
 
 
 @auth_bp.post("/verify")

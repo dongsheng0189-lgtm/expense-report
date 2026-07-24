@@ -139,7 +139,7 @@ def create_user():
 @role_required("manager", "super_admin")
 def list_users():
     actor = current_user()
-    q = User.query
+    q = User.query.filter(User.deleted_at.is_(None))
     if actor.role == "super_admin":
         store_id_filter = request.args.get("store_id", type=int)
         if store_id_filter is not None:
@@ -504,4 +504,28 @@ def security_block_device(lock_id):
         return jsonify(status="error", message="此鎖定無對應裝置（查無此裝置）"), 400
     _revoke_device_row(dev)
     db.session.commit()
+    return jsonify(status="ok")
+
+
+@admin_bp.post("/users/<int:user_id>/delete")
+@role_required("manager", "super_admin")
+def delete_user(user_id):
+    target = db.session.get(User, user_id)
+    if target is None:
+        return jsonify(status="error", message="user not found"), 404
+    actor = current_user()
+    if target.id == actor.id:
+        return jsonify(status="error", message="cannot delete self"), 400
+    if not _manages(actor, target):
+        return jsonify(status="error", message="forbidden"), 403
+    if target.role == "super_admin":
+        others = User.query.filter(
+            User.role == "super_admin", User.active.is_(True), User.id != target.id,
+        ).count()
+        if others == 0:
+            return jsonify(status="error", message="cannot delete last super_admin"), 400
+    if target.deleted_at is None:
+        target.deleted_at = datetime.now(timezone.utc)
+        target.active = False
+        db.session.commit()
     return jsonify(status="ok")
