@@ -157,6 +157,29 @@ def verify():
     )
 
 
+@auth_bp.post("/reverify")
+def reverify():
+    """短閒置鎖解鎖：只收 PIN，驗證 session 內同一使用者；不清/不發 session。"""
+    uid = session.get("user_id")
+    if not uid:
+        return jsonify(status="not_logged_in"), 401
+    user = User.query.filter_by(id=uid, active=True).filter(User.deleted_at.is_(None)).first()
+    if user is None:
+        session.clear()
+        return jsonify(status="not_logged_in"), 401
+    key = attempt_key()
+    if check_locked(key) is not None:
+        return jsonify(status="too_many_attempts", message="嘗試過多，請 30 分鐘後再試"), 429
+    data = request.get_json(silent=True) or {}
+    password = str(data.get("password") or "")
+    if not user.check_password(password):
+        record_failure(key, "reauth_wrong_password")
+        return jsonify(status="wrong_password")
+    clear_attempts(key)
+    session["_last_request_at"] = int(time.time())  # 解鎖續期
+    return jsonify(status="ok")
+
+
 @auth_bp.post("/logout")
 def logout():
     session.clear()

@@ -60,6 +60,9 @@ class Config:
     LOGIN_FAIL_WINDOW_SECONDS = int(os.environ.get("LOGIN_FAIL_WINDOW_SECONDS", "600"))   # 10 分鐘
     LOGIN_LOCK_SECONDS = int(os.environ.get("LOGIN_LOCK_SECONDS", "1800"))                # 30 分鐘
 
+    # 重驗鎖：閒置超過此秒數即需重驗 PIN（<閒置完全登出 1800）。
+    REAUTH_LOCK_SECONDS = int(os.environ.get("REAUTH_LOCK_SECONDS", "300"))
+
     # 地點閘（IP 白名單）：預設關；prod 設 true 才啟用。
     LOCATION_GATE_ENABLED = os.environ.get("LOCATION_GATE_ENABLED", "false").lower() == "true"
 

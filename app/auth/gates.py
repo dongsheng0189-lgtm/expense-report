@@ -56,7 +56,12 @@ def register_gates(app):
         if last is not None and now - last > IDLE_MAX_SECONDS:
             session.clear()
             return jsonify(status="session_expired"), 401
-        session["_last_request_at"] = now  # 滑動續命
+        if path == "/auth/reverify":
+            return None  # 解鎖端點：不在此滑動/不鎖，交給 view（成功才刷新）
+        lock_secs = current_app.config.get("REAUTH_LOCK_SECONDS", 300)
+        if last is not None and now - last > lock_secs:
+            return jsonify(status="reauth_required"), 401  # 鎖定：不清 session、不滑動
+        session["_last_request_at"] = now  # 滑動續期
         return None
 
     @app.before_request
