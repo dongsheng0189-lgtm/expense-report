@@ -26,6 +26,7 @@ class User(db.Model):
         db.DateTime, nullable=False,
         default=lambda: datetime.now(timezone.utc),
     )
+    deleted_at = db.Column(db.DateTime, nullable=True)  # 非 None = 已軟刪除（已離職）
 
     store = db.relationship("Store", back_populates="users")
 
@@ -42,3 +43,10 @@ class User(db.Model):
     @property
     def is_admin(self):
         return self.role in self.ADMIN_ROLES
+
+
+def display_name(user):
+    """歷史記錄顯示用姓名；已軟刪除者標「（已離職）」。"""
+    if user is None:
+        return ""
+    return f"{user.name}（已離職）" if user.deleted_at is not None else user.name
