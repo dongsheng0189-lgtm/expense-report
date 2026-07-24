@@ -1,4 +1,5 @@
 import { api } from './admin_api.js';
+import { listCategories } from './expenses_api.js';
 import { escapeHtml } from './admin_util.js';
 import { categoryOptionsHtml, lightLabel, parseAmountInput } from './expenses_util.js';
 import { formatMoney, formatDateTimeTW, renderTrailRows, status_label } from './audit_util.js';
@@ -226,9 +227,9 @@ async function overdueBannerHtml(sid) {
 async function renderPending(body, sid) {
   body.innerHTML = '載入中…';
   const [{ data }, banner] = await Promise.all([api.auditPending(sid), overdueBannerHtml(sid)]);
-  // 分類清單（供下拉）——沿用員工端 /expenses/categories
-  const catResp = await fetch('/expenses/categories').then((r) => r.json()).catch(() => ({}));
-  const tree = (catResp && catResp.categories) || [];
+  // 分類清單（供下拉）——沿用員工端 /expenses/categories（已掛 location_block 攔截）
+  const { data: catData } = await listCategories().catch(() => ({ data: {} }));
+  const tree = (catData && catData.categories) || [];
   const groups = (data && data.groups) || [];
   if (!groups.length) {
     body.innerHTML = `${banner}<div class="wk-empty">沒有待稽核單據</div>`;

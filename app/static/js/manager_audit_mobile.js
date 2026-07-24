@@ -2,6 +2,7 @@
 // 沿用桌面 admin_audit.js 同一資料流（admin_api.js audit 端點）與 data-f/data-act 契約，
 // 只把 <tr> 換成 .mb-au-card。總表查詢（Task 3）另補 renderSummary。
 import { api } from './admin_api.js';
+import { listCategories } from './expenses_api.js';
 import { escapeHtml } from './admin_util.js';
 import { categoryOptionsHtml, lightLabel, parseAmountInput } from './expenses_util.js';
 import { formatMoney, formatDateTimeTW, status_label, renderTrailRows } from './audit_util.js';
@@ -85,8 +86,8 @@ async function overdueHtml() {
 async function renderPending(body, onSubtotalChange) {
   body.innerHTML = '<div class="mb-empty-state" style="display:block">載入中…</div>';
   const [{ data }, banner] = await Promise.all([api.auditPending(SID), overdueHtml()]);
-  const catResp = await fetch('/expenses/categories').then((r) => r.json()).catch(() => ({}));
-  const tree = (catResp && catResp.categories) || [];
+  const { data: catData } = await listCategories().catch(() => ({ data: {} }));
+  const tree = (catData && catData.categories) || [];
   const groups = (data && data.groups) || [];
   if (!groups.length) {
     body.innerHTML = banner + '<div class="mb-empty-state" style="display:block">沒有待稽核單據</div>';
