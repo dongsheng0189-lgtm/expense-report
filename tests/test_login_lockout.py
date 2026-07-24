@@ -84,3 +84,40 @@ def test_backoff_second_lock_longer(app):
             lockout.record_failure(k, "x")
         row = LoginLock.query.filter_by(key=k).first()
         assert row.lock_count == 2
+        second_lock = row.locked_until
+        # 兩次都轉 aware 再比（sqlite 取回可能 naive）
+        from datetime import timezone as _tz
+        fl = first_lock if first_lock.tzinfo else first_lock.replace(tzinfo=_tz.utc)
+        sl = second_lock if second_lock.tzinfo else second_lock.replace(tzinfo=_tz.utc)
+        # 第二次鎖到期時間應晚於第一次（退避加倍）
+        assert sl > fl
+
+
+def test_record_failure_writes_single_event_on_lock(app):
+    from app.security.lockout import record_failure
+    from app.models.security_event import SecurityEvent
+    with app.test_request_context():
+        k = "devLock|203.0.113.9"
+        results = [record_failure(k, "wrong_password") for _ in range(5)]
+        # 恰好第 5 次（跨門檻）回 True，前 4 次 False
+        assert results == [False, False, False, False, True]
+        # 只寫一筆事件（跨門檻去重）
+        assert SecurityEvent.query.filter_by(event_type="login_lockout").count() == 1
+
+
+def test_verify_locks_after_5_wrong_and_returns_429(app):
+    from app.models.user import User
+    from app.models.store import Store
+    with app.app_context():
+        s = Store(name="TP", code="TP"); db.session.add(s); db.session.flush()
+        u = User(name="e", role="employee", store_id=s.id); u.set_password("111111")
+        db.session.add(u); db.session.commit()
+    c = app.test_client()
+    for _ in range(5):
+        r = c.post("/auth/verify", json={"password": "000000", "face_image": "data:x"})
+        assert r.status_code == 200            # wrong_password 仍 200（JSON status）
+        assert r.get_json()["status"] == "wrong_password"
+    # 第 6 次 → 鎖定 429
+    r = c.post("/auth/verify", json={"password": "000000", "face_image": "data:x"})
+    assert r.status_code == 429
+    assert r.get_json()["status"] == "too_many_attempts"

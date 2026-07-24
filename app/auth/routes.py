@@ -11,6 +11,7 @@ from app.models.user import User, is_valid_pin
 from app.models.device import Device
 from app.devices.routes import UID_COOKIE_NAME, _set_uid_cookie, _clean_str
 from app.face.engine import best_match_among, encode_face_async
+from app.security.lockout import attempt_key, check_locked, record_failure, clear_attempts
 
 auth_bp = Blueprint("auth", __name__, url_prefix="/auth")
 
@@ -99,19 +100,27 @@ def _candidate_users():
     exempt_when=lambda: current_app.config.get("TESTING"),
 )
 def verify():
+    key = attempt_key()
+    if check_locked(key) is not None:
+        return jsonify(status="too_many_attempts", message="嘗試過多，請 30 分鐘後再試"), 429
+
     data = request.get_json(silent=True) or {}
     password = str(data.get("password") or "")
     face_image = data.get("face_image")
 
+    def _fail(payload, code=None):
+        record_failure(key, payload.get("status", ""))
+        return (jsonify(**payload), code) if code else jsonify(**payload)
+
     pin_users = [u for u in _candidate_users() if u.check_password(password)]
     if not pin_users:
-        return jsonify(status="wrong_password")
+        return _fail({"status": "wrong_password"})
 
     face_enrolled = [u for u in pin_users if u.face_encoding is not None]
     if not face_enrolled:
-        return jsonify(status="need_face_enroll")
+        return _fail({"status": "need_face_enroll"})
     if not face_image:
-        return jsonify(status="face_mismatch")
+        return _fail({"status": "face_mismatch"})
 
     try:
         img_bytes = base64.b64decode(str(face_image).split(",")[-1])
@@ -119,15 +128,16 @@ def verify():
         img_bytes = b""
     submitted = encode_face_async(img_bytes)
     if submitted is None:
-        return jsonify(status="face_not_found")
+        return _fail({"status": "face_not_found"})
 
     matched, info = best_match_among(face_enrolled, submitted)
     if matched is None:
-        return jsonify(status="ambiguous" if info.get("ambiguous") else "face_mismatch")
+        return _fail({"status": "ambiguous" if info.get("ambiguous") else "face_mismatch"})
 
     if matched.store_id and matched.store and not matched.store.active:
-        return jsonify(status="store_disabled")
+        return _fail({"status": "store_disabled"})
 
+    clear_attempts(key)
     login(matched)
     return jsonify(
         status="ok",

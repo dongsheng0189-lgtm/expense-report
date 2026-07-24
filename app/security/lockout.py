@@ -1,6 +1,7 @@
 from datetime import datetime, timezone, timedelta
 
 from flask import request, current_app
+from sqlalchemy.exc import IntegrityError
 
 from app.extensions import db
 from app.models.login_lock import LoginLock
@@ -30,6 +31,22 @@ def check_locked(key):
     return lu if lu > _now() else None
 
 
+def _get_or_create_locked(key):
+    """取得該 key 的列並上 row lock（Postgres: SELECT ... FOR UPDATE；SQLite: 靜默忽略）。
+    不存在則插入；並發插入撞 unique 由 IntegrityError 收斂後重取（並取得 row lock）。"""
+    row = LoginLock.query.filter_by(key=key).with_for_update().first()
+    if row is not None:
+        return row
+    row = LoginLock(key=key, fail_count=0, lock_count=0)
+    db.session.add(row)
+    try:
+        db.session.flush()
+    except IntegrityError:
+        db.session.rollback()
+        row = LoginLock.query.filter_by(key=key).with_for_update().first()
+    return row
+
+
 def record_failure(key, detail=""):
     """記一次失敗；若因此達門檻而鎖定，回 True 並寫 SecurityEvent，否則 False。"""
     cfg = current_app.config
@@ -38,10 +55,7 @@ def record_failure(key, detail=""):
     lock_secs = cfg.get("LOGIN_LOCK_SECONDS", 1800)
     now = _now()
 
-    row = LoginLock.query.filter_by(key=key).first()
-    if row is None:
-        row = LoginLock(key=key, fail_count=0, lock_count=0)
-        db.session.add(row)
+    row = _get_or_create_locked(key)
 
     ws = row.window_start
     if ws is not None and ws.tzinfo is None:
