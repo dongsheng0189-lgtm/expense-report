@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 from flask import Blueprint, request, jsonify
 from sqlalchemy import and_, or_
 
@@ -5,6 +6,8 @@ from app.extensions import db
 from app.models.user import User, ROLES, is_valid_pin
 from app.models.store import Store
 from app.models.device import Device
+from app.models.login_lock import LoginLock
+from app.models.security_event import SecurityEvent
 from app.auth.decorators import current_user, role_required
 
 admin_bp = Blueprint("admin", __name__, url_prefix="/admin")
@@ -420,3 +423,52 @@ def revoke_device(device_id):
     device.is_revoked = True
     db.session.commit()
     return jsonify(status="ok")
+
+
+def _aware(dt):
+    if dt is None:
+        return None
+    return dt if dt.tzinfo is not None else dt.replace(tzinfo=timezone.utc)
+
+
+@admin_bp.get("/security/overview")
+@role_required("super_admin")
+def security_overview():
+    now = datetime.now(timezone.utc)
+    active = []
+    rows = LoginLock.query.filter(LoginLock.locked_until.isnot(None)).all()
+    for r in rows:
+        lu = _aware(r.locked_until)
+        if lu is None or lu <= now:
+            continue
+        uid, _, ip = (r.key or "").partition("|")
+        dev = Device.query.filter_by(client_uid=uid).first() if uid and uid != "-" else None
+        active.append({
+            "id": r.id, "device_uid": uid, "ip": ip,
+            "locked_until": lu.isoformat(), "lock_count": r.lock_count,
+            "fail_count": r.fail_count, "device_id": dev.id if dev else None,
+        })
+    active.sort(key=lambda x: x["locked_until"], reverse=True)
+
+    evs = (SecurityEvent.query
+           .order_by(SecurityEvent.created_at.desc()).limit(50).all())
+    events = [{
+        "id": e.id, "event_type": e.event_type, "detail": e.detail,
+        "created_at": _aware(e.created_at).isoformat() if e.created_at else None,
+        "acknowledged": e.acknowledged_at is not None,
+    } for e in evs]
+    unack = SecurityEvent.query.filter(SecurityEvent.acknowledged_at.is_(None)).count()
+    return jsonify(status="ok", active_locks=active, events=events, unack_count=unack)
+
+
+@admin_bp.post("/security/ack")
+@role_required("super_admin")
+def security_ack():
+    now = datetime.now(timezone.utc)
+    me = current_user()
+    SecurityEvent.query.filter(SecurityEvent.acknowledged_at.is_(None)).update(
+        {SecurityEvent.acknowledged_at: now, SecurityEvent.acknowledged_by: me.id},
+        synchronize_session=False,
+    )
+    db.session.commit()
+    return jsonify(status="ok", unack_count=0)
