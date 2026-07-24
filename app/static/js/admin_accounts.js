@@ -141,12 +141,14 @@ export function renderAccounts(container, ctx) {
 
   async function deleteUser(uid) {
     if (!confirm('確定刪除此帳號？（歷史記錄會保留並標「已離職」，帳號將無法登入且從清單移除）')) return;
-    const { status, data } = await api.deleteUser(uid);
-    if (status === 200 && data.status === 'ok') { await loadList(); setMsg('已刪除', true); }
-    else if (status === 400) setMsg(data.message === 'cannot delete self' ? '不能刪除自己'
-      : data.message === 'cannot delete last super_admin' ? '不能刪除最後一位經理' : '無法刪除', false);
-    else if (status === 403) setMsg('沒有權限刪除此帳號', false);
-    else setMsg('刪除失敗', false);
+    try {
+      const { status, data } = await api.deleteUser(uid);
+      if (status === 200 && data.status === 'ok') { await loadList(); setMsg('已刪除', true); }
+      else if (status === 400) setMsg(data.message === 'cannot delete self' ? '不能刪除自己'
+        : data.message === 'cannot delete last super_admin' ? '不能刪除最後一位經理' : '無法刪除', false);
+      else if (status === 403) setMsg('沒有權限刪除此帳號', false);
+      else setMsg('刪除失敗', false);
+    } catch (e) { setMsg('刪除失敗，請重試', false); }
   }
 
   async function enrollFace(uid) {
