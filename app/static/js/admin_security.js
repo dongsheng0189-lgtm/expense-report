@@ -74,7 +74,10 @@ export async function renderSecurity(container, ctx = {}) {
     const id = row.dataset.lock;
     row.querySelector('[data-act="unlock"]').addEventListener('click', async () => {
       if (!confirm('確定解鎖？該裝置將可立即再登入。')) return;
-      await api.securityUnlock(id);
+      const { status, data } = await api.securityUnlock(id);
+      if (status !== 200 || (data && data.status !== 'ok')) {
+        if (data && data.message) alert(data.message);
+      }
       renderSecurity(container, ctx);
     });
     const blockBtn = row.querySelector('[data-act="block"]');

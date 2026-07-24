@@ -1148,12 +1148,14 @@ tr[data-status="rejected"] .wk-status { background: var(--wk-bad-soft); color: v
   background-repeat:no-repeat; background-position:right 8px center; }
 .mb-store-sel:focus{ outline:none; box-shadow:0 0 0 3px var(--wk-accent-soft); border-color:var(--wk-accent); }
 
-/* 月結 pane（Task 2）：原型 .ro-card/.ro-head/.ro-lock/.kv/.badge，mb- 前綴、var(--x)→var(--wk-x) */
+/* 月結 pane（Task 2）：原型 .ro-card/.ro-head/.ro-lock/.kv/.badge，mb- 前綴、var(--x)→var(--wk-x)
+   ⚠️ .mb-badge 與 tab 紅點徽章（約 805 行）同名，此處僅限定套用於月結抬頭 #mb-month-head 內，
+   避免同 specificity 後宣告蓋掉 tab 上的 #mb-security-badge / #mb-confirm-badge 紅底白字。 */
 .mb-month-head{ display:flex; align-items:baseline; gap:8px; padding:2px 4px 10px; }
 .mb-month-head h2{ margin:0; font-size:17px; }
-.mb-badge{ font-size:11.5px; font-weight:700; padding:2px 8px; border-radius:999px;
+#mb-month-head .mb-badge{ font-size:11.5px; font-weight:700; padding:2px 8px; border-radius:999px;
   background:var(--wk-surface-2); color:var(--wk-muted); }
-.mb-badge-open{ background:var(--wk-warn-soft); color:var(--wk-warn-ink); }
+#mb-month-head .mb-badge-open{ background:var(--wk-warn-soft); color:var(--wk-warn-ink); }
 .mb-closing-card{ background:var(--wk-surface); border:1px solid var(--wk-line); border-radius:var(--wk-radius);
   box-shadow:var(--mb-shadow,0 1px 2px rgba(28,39,51,.08)); padding:13px 14px; margin-bottom:14px; }
 .mb-ro-head{ display:flex; align-items:center; justify-content:space-between; margin-bottom:8px; }
