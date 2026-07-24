@@ -1,3 +1,4 @@
+import ipaddress
 from datetime import datetime, timezone
 from flask import Blueprint, request, jsonify
 from sqlalchemy import and_, or_
@@ -9,6 +10,7 @@ from app.models.device import Device
 from app.models.login_lock import LoginLock
 from app.models.security_event import SecurityEvent
 from app.auth.decorators import current_user, role_required
+from app.security.edge import get_real_client_ip
 
 admin_bp = Blueprint("admin", __name__, url_prefix="/admin")
 
@@ -50,7 +52,8 @@ def list_stores():
     stores = Store.query.order_by(Store.id).all()
     return jsonify(status="ok", stores=[
         {"id": s.id, "name": s.name, "code": s.code,
-         "active": s.active, "viewable": s.viewable} for s in stores
+         "active": s.active, "viewable": s.viewable,
+         "allowed_ips": s.get_allowed_ips()} for s in stores
     ])
 
 
@@ -533,3 +536,55 @@ def delete_user(user_id):
         target.active = False
         db.session.commit()
     return jsonify(status="ok")
+
+
+def _valid_ip_or_cidr(s):
+    try:
+        if "/" in s:
+            ipaddress.ip_network(s, strict=False)
+        else:
+            ipaddress.ip_address(s)
+        return True
+    except ValueError:
+        return False
+
+
+@admin_bp.post("/stores/<int:store_id>/allowed-ips")
+@role_required("super_admin")
+def set_store_allowed_ips(store_id):
+    store = db.session.get(Store, store_id)
+    if store is None:
+        return jsonify(status="error", message="store not found"), 404
+    data = request.get_json(silent=True) or {}
+    ips = data.get("ips")
+    if not isinstance(ips, list):
+        return jsonify(status="error", message="ips must be a list"), 400
+    cleaned = []
+    for item in ips:
+        item = str(item).strip()
+        if not item:
+            continue
+        if not _valid_ip_or_cidr(item):
+            return jsonify(status="error", message=f"invalid ip/cidr: {item}"), 400
+        if item not in cleaned:
+            cleaned.append(item)
+    store.set_allowed_ips(cleaned)
+    db.session.commit()
+    return jsonify(status="ok", allowed_ips=store.get_allowed_ips())
+
+
+@admin_bp.post("/stores/<int:store_id>/allowed-ips/add-current")
+@role_required("super_admin")
+def add_current_store_ip(store_id):
+    store = db.session.get(Store, store_id)
+    if store is None:
+        return jsonify(status="error", message="store not found"), 404
+    ip = (get_real_client_ip() or "").strip()
+    if not _valid_ip_or_cidr(ip):
+        return jsonify(status="error", message="無法取得目前有效 IP"), 400
+    cur = store.get_allowed_ips()
+    if ip not in cur:
+        cur.append(ip)
+        store.set_allowed_ips(cur)
+        db.session.commit()
+    return jsonify(status="ok", allowed_ips=store.get_allowed_ips(), added=ip)
