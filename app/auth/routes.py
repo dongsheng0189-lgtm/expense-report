@@ -12,6 +12,8 @@ from app.models.device import Device
 from app.devices.routes import UID_COOKIE_NAME, _set_uid_cookie, _clean_str
 from app.face.engine import best_match_among, encode_face_async
 from app.security.lockout import attempt_key, check_locked, record_failure, clear_attempts
+from app.security.edge import get_real_client_ip
+from app.security.location import location_ok_for
 
 auth_bp = Blueprint("auth", __name__, url_prefix="/auth")
 
@@ -138,6 +140,11 @@ def verify():
     if matched.store_id and matched.store and not matched.store.active:
         # 密碼+人臉皆正確、只是店已停用 → 非認證失敗，不計入鎖定。
         return jsonify(status="store_disabled")
+
+    if current_app.config.get("LOCATION_GATE_ENABLED") and matched.role in ("employee", "manager"):
+        if not location_ok_for(matched, get_real_client_ip()):
+            # 非本店 IP：非認證失敗，不計鎖定；純 return 不發 session。
+            return jsonify(status="location_blocked", message="目前無法使用"), 403
 
     clear_attempts(key)
     login(matched)

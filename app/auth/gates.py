@@ -1,10 +1,13 @@
 import time
 
-from flask import request, session, jsonify
+from flask import request, session, jsonify, current_app
 
 from app.models.user import User
 from app.models.device import Device
 from app.devices.routes import is_device_authorized, UID_COOKIE_NAME
+from app.auth.decorators import current_user
+from app.security.edge import get_real_client_ip
+from app.security.location import location_ok_for
 
 IDLE_MAX_SECONDS = 30 * 60
 
@@ -54,4 +57,22 @@ def register_gates(app):
             session.clear()
             return jsonify(status="session_expired"), 401
         session["_last_request_at"] = now  # 滑動續命
+        return None
+
+    @app.before_request
+    def _location_gate():
+        if not current_app.config.get("LOCATION_GATE_ENABLED"):
+            return None
+        path = request.path or ""
+        if _is_exempt(path):
+            return None
+        if is_seed_mode():
+            return None
+        user = current_user()
+        if user is None:
+            return None
+        if user.role in ("accountant", "super_admin"):
+            return None
+        if not location_ok_for(user, get_real_client_ip()):
+            return jsonify(status="location_blocked", message="目前無法使用"), 403
         return None
