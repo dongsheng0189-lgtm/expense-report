@@ -1,7 +1,10 @@
+import { reportIfReauthRequired } from './reauth_lock.js';
+
 async function j(url, opts) {
   const r = await fetch(url, opts);
   let data = {};
   try { data = await r.json(); } catch (e) { /* 非 JSON：留空物件 */ }
+  reportIfReauthRequired(r.status, data);
   return { status: r.status, data };
 }
 

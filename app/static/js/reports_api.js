@@ -1,7 +1,12 @@
+import { reportIfReauthRequired } from './reauth_lock.js';
+
+async function j(url) {
+  const r = await fetch(url);
+  const data = await r.json().catch(() => ({}));
+  reportIfReauthRequired(r.status, data);
+  return { status: r.status, data };
+}
+
 export const reportsApi = {
-  async monthly(periodId) {
-    const q = periodId ? `?period_id=${periodId}` : '';
-    const r = await fetch(`/reports/monthly${q}`);
-    return { status: r.status, data: await r.json() };
-  },
+  monthly: (periodId) => j(`/reports/monthly${periodId ? `?period_id=${periodId}` : ''}`),
 };
