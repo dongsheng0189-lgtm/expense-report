@@ -1,5 +1,6 @@
 // 手機殼共用小工具（員工/主管手機殼共用）。原定義於 employee_app.js，抽出去重。
 import { reportIfLocationBlocked } from './location_block.js';
+import { reportIfReauthRequired } from './reauth_lock.js';
 
 let toastTimer = null;
 export function mbToast(msg) {
@@ -30,5 +31,6 @@ export async function postJSON(url, body) {
   });
   const data = await res.json().catch(() => ({}));
   reportIfLocationBlocked(res.status, data);
+  reportIfReauthRequired(res.status, data);
   return { status: res.status, data };
 }

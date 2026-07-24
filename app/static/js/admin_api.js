@@ -1,4 +1,5 @@
 import { reportIfLocationBlocked } from './location_block.js';
+import { reportIfReauthRequired } from './reauth_lock.js';
 
 async function req(method, url, body) {
   const opts = { method, headers: {} };
@@ -9,6 +10,7 @@ async function req(method, url, body) {
   const res = await fetch(url, opts);
   const data = await res.json().catch(() => ({}));
   reportIfLocationBlocked(res.status, data);
+  reportIfReauthRequired(res.status, data);
   return { status: res.status, data };
 }
 

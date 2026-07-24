@@ -56,6 +56,16 @@ body {
 .modal-msg { text-align: center; font-size: .9rem; min-height: 1.2em; margin-top: 10px; color: #ff6b6b; }
 .app-view-info { font-size: 1rem; margin-bottom: 16px; line-height: 1.8; }
 
+/* ---- 短閒置鎖全屏 PIN 畫面（比照 .modal-box，見 reauth_lock.js）---- */
+.reauth-box { background: #1c1c1e; color: #fff; border-radius: 16px; padding: 24px; width: 360px; max-width: 95vw; }
+.reauth-title { font-size: 1.2rem; margin-bottom: 16px; font-weight: 600; text-align: center; }
+.reauth-input {
+  width: 100%; padding: 12px; margin-bottom: 12px; border-radius: 10px;
+  border: 1px solid #3a3a3c; background: #2c2c2e; color: #fff; font-size: 1rem;
+  text-align: center; letter-spacing: .3em;
+}
+.reauth-msg { text-align: center; font-size: .9rem; min-height: 1.2em; margin-bottom: 10px; color: #ff6b6b; }
+
 /* ---- 暫存區（寬版 modal + 可橫捲表格）---- */
 .modal-box.wide { width: 92vw; max-width: 900px; }
 .pd-table-wrap { overflow-x: auto; display: block; -webkit-overflow-scrolling: touch; margin-bottom: 12px; }

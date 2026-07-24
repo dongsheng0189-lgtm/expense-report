@@ -1,9 +1,11 @@
 import { reportIfLocationBlocked } from './location_block.js';
+import { reportIfReauthRequired } from './reauth_lock.js';
 
 async function jsonFetch(url, opts) {
   const res = await fetch(url, opts);
   const data = await res.json().catch(() => ({}));
   reportIfLocationBlocked(res.status, data);
+  reportIfReauthRequired(res.status, data);
   return { status: res.status, data };
 }
 export const captureUpload = (image) => jsonFetch('/expenses', {
