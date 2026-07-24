@@ -19,6 +19,7 @@ export const api = {
   createUser: (payload) => req('POST', '/admin/users', payload),
   resetPassword: (id, password) => req('POST', `/admin/users/${id}/password`, { password }),
   setActive: (id, active) => req('POST', `/admin/users/${id}/active`, { active }),
+  deleteUser: (id) => req('POST', `/admin/users/${id}/delete`),
   setUserStore: (id, storeId) => req('POST', `/admin/users/${id}/store`, { store_id: storeId }),
   setUserRole: (id, role) => req('POST', `/admin/users/${id}/role`, { role }),
   enrollFace: (userId, faceImage) =>

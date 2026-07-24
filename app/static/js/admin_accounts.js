@@ -68,6 +68,7 @@ export function renderAccounts(container, ctx) {
             <button class="wk-btn wk-btn-secondary" data-act="pw" type="button">改密碼</button>
             <button class="wk-btn wk-btn-secondary" data-act="face" type="button">錄臉</button>
             <button class="wk-btn ${u.active ? 'wk-btn-danger-soft' : 'wk-btn-secondary'}" data-act="active" type="button">${u.active ? '停用' : '復用'}</button>
+            <button class="wk-btn wk-btn-danger-soft" data-act="delete" type="button">刪除</button>
           </td>
         </tr>`;
     }).join('');
@@ -86,6 +87,7 @@ export function renderAccounts(container, ctx) {
       tr.querySelector('[data-act="face"]').addEventListener('click', () => enrollFace(uid));
       tr.querySelector('[data-act="active"]').addEventListener('click', () =>
         toggleActive(uid, tr.dataset.active !== 'true'));
+      tr.querySelector('[data-act="delete"]').addEventListener('click', () => deleteUser(uid));
     });
 
     listEl.querySelectorAll('select[data-storesel]').forEach((sel) => {
@@ -135,6 +137,16 @@ export function renderAccounts(container, ctx) {
       else if (status === 403) setMsg('無權限', false);
       else setMsg('操作失敗', false);
     } catch (e) { setMsg('操作失敗，請重試', false); }
+  }
+
+  async function deleteUser(uid) {
+    if (!confirm('確定刪除此帳號？（歷史記錄會保留並標「已離職」，帳號將無法登入且從清單移除）')) return;
+    const { status, data } = await api.deleteUser(uid);
+    if (status === 200 && data.status === 'ok') { await loadList(); setMsg('已刪除', true); }
+    else if (status === 400) setMsg(data.message === 'cannot delete self' ? '不能刪除自己'
+      : data.message === 'cannot delete last super_admin' ? '不能刪除最後一位經理' : '無法刪除', false);
+    else if (status === 403) setMsg('沒有權限刪除此帳號', false);
+    else setMsg('刪除失敗', false);
   }
 
   async function enrollFace(uid) {
