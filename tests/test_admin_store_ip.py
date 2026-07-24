@@ -69,3 +69,10 @@ def test_list_stores_includes_allowed_ips(app):
     r = c.get("/admin/stores")
     row = [x for x in r.get_json()["stores"] if x["id"] == ids["store"]][0]
     assert row["allowed_ips"] == ["1.2.3.4"]
+
+
+def test_add_current_forbidden_for_manager(app):
+    ids = _seed(app)
+    c = _login_as(app, ids["mgr"])
+    r = c.post(f"/admin/stores/{ids['store']}/allowed-ips/add-current")
+    assert r.status_code == 403
