@@ -16,6 +16,7 @@
 ## 啟動 / 開發
 - 本機啟動：`cp .env.example .env` 填 Gemini/R2 真值 → `FLASK_APP=wsgi.py python3 -m flask db upgrade` → `FLASK_APP=wsgi.py SECRET_KEY=dev python3 -m flask run --port 5001`
 - 測試：後端 `python3 -m pytest -q`；前端純邏輯 `node --test tests/js/*.mjs`
+- 依賴弱點掃描（升版前/定期）：`bash scripts/audit.sh`（用 uv 跑釘版 pip-audit 掃 requirements.txt 的已知 CVE）
 - OCR/R2 本機真測：`.env` 設 `OCR_PROVIDER=gemini` / `STORAGE_BACKEND=r2`；不設則走 mock。真圖辨識驗證 `python3 tests/manual/verify_ocr.py`
 - ⚠️ 測試完成後刪除 `.env` 內 Gemini/R2 真憑證
 

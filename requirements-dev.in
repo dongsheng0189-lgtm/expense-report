@@ -1,0 +1,6 @@
+# expense-report 開發/維運工具依賴（來源清單；非執行期依賴，不進 image）。
+# 鎖檔產生（本專案 uv-managed）：
+#   uv pip compile --generate-hashes --output-file=requirements-dev.txt requirements-dev.in
+# 用途：依賴弱點掃描（scripts/audit.sh）。
+# 不釘版：由 compile 鎖到當下最新版，精確版本+hash 記在 requirements-dev.txt。
+pip-audit
