@@ -41,6 +41,9 @@ export const api = {
   securityAck: () => req('POST', '/admin/security/ack'),
   securityUnlock: (id) => req('POST', `/admin/security/locks/${id}/unlock`),
   securityBlockDevice: (id) => req('POST', `/admin/security/locks/${id}/block-device`),
+  pushPublicKey: () => req('GET', '/admin/push/public-key'),
+  pushSubscribe: (payload) => req('POST', '/admin/push/subscribe', payload),
+  pushUnsubscribe: (payload) => req('POST', '/admin/push/unsubscribe', payload),
   changeMyPassword: (oldp, newp) =>
     req('POST', '/admin/me/password', { old_password: oldp, new_password: newp }),
   auditPending: (storeId) => req('GET', withStore('/audit/pending', storeId)),
