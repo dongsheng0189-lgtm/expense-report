@@ -62,6 +62,11 @@ def _run_ocr(app, expense_id, image_bytes, content_type):
                 amount, ok = coerce_amount(f.get("amount"))
                 e.summary = f.get("summary")
                 e.category_id = _valid_category_id(f.get("category_id"))
+                try:
+                    from app.learning.service import override_category
+                    e.category_id = override_category(f.get("items"), e.category_id)
+                except Exception:
+                    logger.warning("learning override failed for expense_id=%s", expense_id, exc_info=True)
                 e.amount = amount
                 e.amount_parse_ok = ok
                 e.ocr_confidence = f.get("confidence")

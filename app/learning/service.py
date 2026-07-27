@@ -62,3 +62,26 @@ def record_reconciled(expense):
         else:
             row.count += 1
             row.last_seen_at = now
+
+
+def override_category(items, gemini_category_id):
+    """B 覆蓋：items 有解析出權威分類 → 回它（多命中：釘選優先，否則 count 最高）；
+    否則回 gemini_category_id 原值。"""
+    if not isinstance(items, list):
+        return gemini_category_id
+    hits = []  # (is_pinned, count, category_id)
+    for it in items:
+        kw = normalize_keyword(it)
+        if not kw:
+            continue
+        rows = KeywordCategoryStat.query.filter_by(keyword=kw).all()
+        cat = _resolve_from_rows(rows)
+        if cat is None:
+            continue
+        is_pinned = any(r.pinned and r.category_id == cat for r in rows)
+        cnt = max((r.count for r in rows if r.category_id == cat), default=0)
+        hits.append((is_pinned, cnt, cat))
+    if not hits:
+        return gemini_category_id
+    hits.sort(key=lambda h: (not h[0], -h[1]))
+    return hits[0][2]
