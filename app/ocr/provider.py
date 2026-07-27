@@ -36,7 +36,8 @@ class MockProvider(OCRProvider):
             return dict(self._result)
         return {
             "summary": "測試單據", "category_id": None, "amount": 100,
-            "confidence": 0.9, "is_handwritten": False, "raw": {"mock": True},
+            "confidence": 0.9, "is_handwritten": False, "items": [],
+            "raw": {"mock": True},
         }
 
 

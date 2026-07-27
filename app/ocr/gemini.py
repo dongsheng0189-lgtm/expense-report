@@ -69,11 +69,13 @@ class GeminiProvider(OCRProvider):
                 raise ValueError("non-dict response")
         except (KeyError, IndexError, TypeError, json.JSONDecodeError, ValueError) as e:
             raise classify_exception(e) from e
+        _items = obj.get("items")
         return {
             "summary": obj.get("summary"),
             "category_id": obj.get("category_id"),
             "amount": obj.get("amount"),
             "confidence": obj.get("confidence"),
             "is_handwritten": obj.get("is_handwritten"),
+            "items": _items if isinstance(_items, list) else [],
             "raw": obj,
         }
