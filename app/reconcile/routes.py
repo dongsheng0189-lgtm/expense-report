@@ -1,3 +1,4 @@
+import logging
 from datetime import date, datetime, timezone
 
 from flask import request, jsonify
@@ -18,6 +19,8 @@ from app.expenses.logic import next_day_seq
 
 VISIBLE = ("audited", "reconciled", "rejected")   # 會計看得到的狀態（submitted 不給看）
 MAX_BATCH_IDS = 500   # approve-batch 一次帶的 ids 上限，避免無界輸入
+
+logger = logging.getLogger(__name__)
 
 
 def _maps(rows):
@@ -164,6 +167,12 @@ def _approve_one(e, actor_id):
         return False                      # 併發：別人先核掉了
     db.session.refresh(e)
     record_reconcile(e, actor_id)
+    try:
+        with db.session.begin_nested():
+            from app.learning.service import record_reconciled
+            record_reconciled(e)
+    except Exception:
+        logger.warning("learning capture failed for expense %s", e.id, exc_info=True)
     return True
 
 

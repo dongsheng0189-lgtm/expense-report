@@ -32,3 +32,33 @@ def resolve_category(keyword):
         return None
     rows = KeywordCategoryStat.query.filter_by(keyword=kw).all()
     return _resolve_from_rows(rows)
+
+
+def record_reconciled(expense):
+    """會計核銷後捕捉：對 ocr_raw.items 每個關鍵詞 upsert (kw, category) +1。
+    不 commit（隨核銷交易一起）；跳過無收據/無分類/無 items/空關鍵詞；單內去重。"""
+    if expense is None or getattr(expense, "is_no_receipt", False):
+        return
+    category_id = getattr(expense, "category_id", None)
+    if category_id is None:
+        return
+    raw = getattr(expense, "ocr_raw", None) or {}
+    items = raw.get("items") if isinstance(raw, dict) else None
+    if not isinstance(items, list):
+        return
+    now = datetime.now(timezone.utc)
+    seen = set()
+    for it in items:
+        kw = normalize_keyword(it)
+        if not kw or kw in seen:
+            continue
+        seen.add(kw)
+        row = KeywordCategoryStat.query.filter_by(
+            keyword=kw, category_id=category_id).first()
+        if row is None:
+            db.session.add(KeywordCategoryStat(
+                keyword=kw, category_id=category_id, count=1,
+                pinned=False, last_seen_at=now))
+        else:
+            row.count += 1
+            row.last_seen_at = now
