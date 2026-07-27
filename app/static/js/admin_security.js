@@ -1,12 +1,13 @@
-// 資安 pane（Task 3）：目前鎖定中（解鎖/封鎖裝置）+ 資安事件（一鍵已讀）。
+// 資安 pane（Task 3）：目前鎖定中（解鎖/封鎖裝置）+ 資安事件（一鍵已讀）+ 推播通知開關（Task 6）。
 // CSS 沿用既有 wk-* 系統（wk-card/wk-card-head/wk-table/wk-badge/wk-empty）；
 // brief 原稿引用的 wk-section-title/wk-log-row/wk-muted 在 app.css 不存在，
 // 改用既有等效 class：wk-card-head+wk-card-title（標題）、wk-table（列表，含手機版自動摺疊）、
-// wk-badge-bad/wk-badge-neutral（未讀/已讀，比照裝置狀態徽章）、wk-empty（載入中/失敗訊息）。
+// wk-badge-bad/wk-badge-neutral（未讀/已讀，比照裝置狀態徽章）、wk-empty（載入中/失敗訊息/推播提示文字）。
 import { api } from './admin_api.js';
 import { formatDateTimeTW } from './audit_util.js';
 import { escapeHtml } from './admin_util.js';
 import { parseLockKey, remainingMinutes } from './security_helpers.mjs';
+import { getPushState, enablePush, disablePush } from './push_subscribe.js';
 
 export async function renderSecurity(container, ctx = {}) {
   container.innerHTML = '<div class="wk-empty">載入中…</div>';
@@ -63,6 +64,12 @@ export async function renderSecurity(container, ctx = {}) {
         <thead><tr><th>狀態</th><th>時間</th><th>內容</th></tr></thead>
         <tbody id="sec-events">${evRows}</tbody>
       </table></div>
+    </div>
+    <div class="wk-card" style="margin-top:12px">
+      <div class="wk-card-head"><span class="wk-card-title">推播通知</span><span class="wk-spacer"></span>
+        <button class="wk-btn wk-btn-secondary wk-btn-sm" id="sec-push-toggle" type="button" disabled>—</button>
+      </div>
+      <div class="wk-empty" id="sec-push-hint">檢查中…</div>
     </div>`;
 
   container.querySelector('#sec-ack')?.addEventListener('click', async () => {
@@ -90,4 +97,42 @@ export async function renderSecurity(container, ctx = {}) {
       });
     }
   });
+
+  const pushBtn = container.querySelector('#sec-push-toggle');
+  const pushHint = container.querySelector('#sec-push-hint');
+  async function refreshPush() {
+    const st = await getPushState();
+    if (!st.supported) {
+      pushBtn.textContent = '不支援'; pushBtn.disabled = true;
+      pushHint.textContent = '此裝置/瀏覽器不支援推播（iOS 需先「加到主畫面」）。';
+      return;
+    }
+    if (st.permission === 'denied') {
+      pushBtn.textContent = '已封鎖'; pushBtn.disabled = true;
+      pushHint.textContent = '通知權限已被封鎖，請到瀏覽器設定開啟。';
+      return;
+    }
+    pushBtn.disabled = false;
+    pushBtn.textContent = st.subscribed ? '關閉推播' : '開啟推播';
+    pushHint.textContent = st.subscribed ? '鎖定事件會推播到此裝置。' : '開啟後鎖定事件會推播到此裝置。';
+    pushBtn.dataset.on = st.subscribed ? '1' : '0';
+  }
+  pushBtn?.addEventListener('click', async () => {
+    pushBtn.disabled = true;
+    try {
+      if (pushBtn.dataset.on === '1') {
+        await disablePush(api);
+      } else {
+        const r = await enablePush(api);
+        if (!r.ok) {
+          if (r.reason === 'denied') alert('未取得通知權限。');
+          else if (r.reason === 'disabled') alert('伺服器尚未設定推播（VAPID）。');
+        }
+      }
+    } catch (e) {
+      alert('推播設定失敗。');
+    }
+    await refreshPush();
+  });
+  refreshPush();
 }

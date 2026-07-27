@@ -7,7 +7,7 @@
  */
 // 靜態資產(js/css)變更時務必 bump 此版本號（如 calc-v2），
 // 否則 cache-first 會讓客戶端持續使用舊檔（見下方 STATIC_URLS 的 cache-first 分支）。
-const CACHE_NAME = 'calc-v81';
+const CACHE_NAME = 'calc-v82';
 const STATIC_URLS = [
   '/',
   '/static/css/app.css',
@@ -41,6 +41,7 @@ const STATIC_URLS = [
   '/static/js/month_report.js',
   '/static/js/reports_api.js',
   '/static/js/super_stores_mobile.js',
+  '/static/js/push_subscribe.js',
   '/static/manifest.json',
 ];
 
@@ -96,4 +97,29 @@ self.addEventListener('fetch', (event) => {
 
   // 導覽（含 '/'）：network-first
   event.respondWith(networkFirst(event.request));
+});
+
+self.addEventListener('push', (event) => {
+  let payload = {};
+  try { payload = event.data ? event.data.json() : {}; } catch (e) { payload = {}; }
+  const title = payload.title || '資安警示';
+  const options = {
+    body: payload.body || '',
+    data: { url: payload.url || '/' },
+    tag: 'security-alert',
+  };
+  event.waitUntil(self.registration.showNotification(title, options));
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const url = (event.notification.data && event.notification.data.url) || '/';
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((cs) => {
+      for (const c of cs) {
+        if ('focus' in c) { c.navigate?.(url); return c.focus(); }
+      }
+      return self.clients.openWindow(url);
+    })
+  );
 });

@@ -31,3 +31,9 @@
 
 ## 依賴
 - [ ] 上線前 `bash scripts/audit.sh` 無未處理的高風險 CVE（有 CVE 則評估升版或接受風險）。
+
+## P2-c Web Push 推播
+- [ ] 產生 VAPID 金鑰（一次）：`uv run --no-project --with pywebpush -- vapid --gen`；取 applicationServerKey：`... vapid --applicationServerKey`
+- [ ] Zeabur 設 `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` / `VAPID_SUBJECT`（私鑰保密、勿進 git）；未設則推播靜默關閉、app 告警照常。
+- [ ] 經理 iPhone：Safari 開站 → 分享 → 「加到主畫面」→ 開 app → 資安 pane 開啟推播（iOS 16.4+）。
+- [ ] 真機驗證：故意連續登入失敗觸發鎖定 → 經理裝置收到推播 → 點通知開資安 pane。
