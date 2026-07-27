@@ -40,23 +40,29 @@ def test_conventions_empty(app):
 
 def test_conventions_scope_stats_to_resolved_category(app):
     with app.app_context():
-        cat_a = Category(name="分類A", level=1, sort=0)
-        cat_b = Category(name="分類B", level=1, sort=1)
-        cat_c = Category(name="分類C", level=1, sort=2)
-        db.session.add_all([cat_a, cat_b, cat_c]); db.session.commit()
-        # 牛肉：A count=10（非釘選）、B count=1（釘選）→ resolve 選 B（釘選優先）
+        meat = Category(name="肉品", level=1, sort=0)   # X：牛肉 resolve 結果（釘選）
+        other = Category(name="其他", level=1, sort=1)  # Y：牛肉的雜訊列（非釘選、count 很高）
+        veg = Category(name="蔬菜", level=1, sort=2)    # Z：青菜（釘選）
+        db.session.add_all([meat, other, veg]); db.session.commit()
+        # 牛肉：X 釘選 count=1；Y 非釘選 count=100（雜訊，不應被拿來當 max_count）
+        # resolve_category("牛肉") → X（釘選優先於 count）
         db.session.add(KeywordCategoryStat(
-            keyword="牛肉", category_id=cat_a.id, count=10, pinned=False))
+            keyword="牛肉", category_id=meat.id, count=1, pinned=True))
         db.session.add(KeywordCategoryStat(
-            keyword="牛肉", category_id=cat_b.id, count=1, pinned=True))
-        # 青菜：C count=5（非釘選、唯一領先）
+            keyword="牛肉", category_id=other.id, count=100, pinned=False))
+        # 青菜：Z 釘選 count=50（唯一列）
         db.session.add(KeywordCategoryStat(
-            keyword="青菜", category_id=cat_c.id, count=5, pinned=False))
+            keyword="青菜", category_id=veg.id, count=50, pinned=True))
         db.session.commit()
+
         conv = service.learned_conventions()
-        assert ("牛肉", "分類B") in conv
-        assert ("牛肉", "分類A") not in conv
-        assert conv[0][0] == "牛肉"  # 釘選優先於 count
+        kws = [k for k, _ in conv]
+        # 兩者都釘選 → 第一層 tier 相同，比 count：牛肉 scoped 後只有 1，青菜 50 → 青菜排前面。
+        # 若統計未限定在 resolve 出的分類（bug），牛肉會借到 Y 的 count=100，排到青菜前面，此斷言就會失敗。
+        assert kws.index("青菜") < kws.index("牛肉")
+        # 牛肉要掛在「解出的（釘選）分類」X 底下，不是雜訊列所在的 Y。
+        assert ("牛肉", "肉品") in conv
+        assert ("牛肉", "其他") not in conv
 
 
 def test_conventions_excludes_inactive_category(app):
