@@ -66,6 +66,10 @@ class Config:
     # 地點閘（IP 白名單）：預設關；prod 設 true 才啟用。
     LOCATION_GATE_ENABLED = os.environ.get("LOCATION_GATE_ENABLED", "false").lower() == "true"
 
+    # CSRF Origin 檢查：除 request.host 外額外信任的 origin host 清單（逗號分隔，預設空）。
+    # prod 若 CF/Zeabur 改寫 Host 或未來多網域，填公開網域即可，免改碼重部署。
+    CSRF_TRUSTED_ORIGINS = os.environ.get("CSRF_TRUSTED_ORIGINS", "")
+
 
 class TestConfig(Config):
     TESTING = True

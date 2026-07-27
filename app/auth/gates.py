@@ -1,4 +1,5 @@
 import time
+from urllib.parse import urlsplit
 
 from flask import request, session, jsonify, current_app
 
@@ -10,6 +11,14 @@ from app.security.edge import get_real_client_ip
 from app.security.location import location_ok_for
 
 IDLE_MAX_SECONDS = 30 * 60
+
+_SAFE_METHODS = ("GET", "HEAD", "OPTIONS")
+
+
+def _trusted_origin_hosts():
+    raw = current_app.config.get("CSRF_TRUSTED_ORIGINS", "") or ""
+    return {h.strip() for h in raw.split(",") if h.strip()}
+
 
 _EXEMPT_PREFIXES = ("/static/", "/api/v1/")
 _EXEMPT_PATHS = ("/health", "/sw.js", "/auth/logout", "/")
@@ -32,6 +41,19 @@ def _is_exempt(path):
 
 
 def register_gates(app):
+    @app.before_request
+    def _csrf_gate():
+        # CSRF：對 unsafe 方法比對 Origin。最外層、最便宜的檢查，偽造請求先擋。
+        if request.method in _SAFE_METHODS:
+            return None
+        origin = request.headers.get("Origin")
+        if not origin:
+            return None  # 無 Origin：交給 SameSite=Lax 兜底（測試/非瀏覽器/健康檢查）
+        origin_host = urlsplit(origin).netloc
+        if origin_host in ({request.host} | _trusted_origin_hosts()):
+            return None
+        return jsonify(status="csrf_failed"), 403
+
     @app.before_request
     def _device_gate():
         path = request.path or ""
