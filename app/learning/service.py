@@ -104,15 +104,16 @@ def learned_conventions(limit=30):
     by_kw = defaultdict(list)
     for r in KeywordCategoryStat.query.all():
         by_kw[r.keyword].append(r)
-    cat_name = {c.id: c.name for c in Category.query.all()}
+    cat_name = {c.id: c.name for c in Category.query.filter_by(active=True).all()}
     items = []
     for kw, rs in by_kw.items():
         cat = _resolve_from_rows(rs)
         if cat is None or cat not in cat_name:
             continue
-        pinned = any(r.pinned for r in rs)
-        max_count = max(r.count for r in rs)
-        last_ts = max((_last_ts(r.last_seen_at) for r in rs), default=0.0)
+        cat_rows = [r for r in rs if r.category_id == cat]
+        pinned = any(r.pinned for r in cat_rows)
+        max_count = max((r.count for r in cat_rows), default=0)
+        last_ts = max((_last_ts(r.last_seen_at) for r in cat_rows), default=0.0)
         items.append((pinned, max_count, last_ts, kw, cat))
     # 全數值排序：釘選優先(not pinned 升冪) → count 降 → 近期降
     items.sort(key=lambda t: (not t[0], -t[1], -t[2]))
