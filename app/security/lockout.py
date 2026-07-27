@@ -1,3 +1,4 @@
+import logging
 from datetime import datetime, timezone, timedelta
 
 from flask import request, current_app
@@ -8,6 +9,8 @@ from app.models.login_lock import LoginLock
 from app.models.security_event import SecurityEvent
 from app.devices.routes import UID_COOKIE_NAME
 from app.security.edge import get_real_client_ip
+
+logger = logging.getLogger(__name__)
 
 
 def _now():
@@ -89,6 +92,12 @@ def record_failure(key, detail=""):
             detail=f"登入連續失敗達上限，已鎖定 {key}（{int(backoff/60)} 分鐘）。最近：{detail}",
         ))
     db.session.commit()
+    if just_locked:
+        try:
+            from app.push.webpush import notify_lockout
+            notify_lockout(detail)
+        except Exception:
+            logger.warning("notify_lockout failed", exc_info=True)
     return just_locked
 
 
