@@ -16,7 +16,7 @@ Flask-Migrate==4.1.0
 Flask-Limiter==3.12
 python-dotenv==1.2.2
 numpy==2.4.6
-Pillow==11.3.0
+Pillow==12.3.0
 gunicorn==23.0.0
 boto3==1.35.99
 # prod Postgres driver（比照 webapp/Weather）。dev 走 sqlite 用不到，但 image 需內含
