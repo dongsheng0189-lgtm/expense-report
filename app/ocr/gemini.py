@@ -6,6 +6,7 @@ import urllib.error
 import urllib.request
 
 from app.models import Category
+from app.learning.service import learned_conventions
 from app.ocr.provider import OCRProvider
 from app.ocr.prompt import build_prompt, build_response_schema
 from app.ocr.errors import classify_exception
@@ -47,7 +48,7 @@ class GeminiProvider(OCRProvider):
         categories = _load_categories()
         payload = {
             "contents": [{"parts": [
-                {"text": build_prompt(categories)},
+                {"text": build_prompt(categories, conventions=learned_conventions())},
                 {"inline_data": {"mime_type": content_type,
                                  "data": base64.b64encode(image_bytes).decode("ascii")}},
             ]}],

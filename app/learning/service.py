@@ -1,6 +1,8 @@
 import re
+from collections import defaultdict
 from datetime import datetime, timezone
 from app.extensions import db
+from app.models import Category
 from app.models.keyword_category_stat import KeywordCategoryStat
 
 
@@ -85,3 +87,33 @@ def override_category(items, gemini_category_id):
         return gemini_category_id
     hits.sort(key=lambda h: (not h[0], -h[1]))
     return hits[0][2]
+
+
+def _last_ts(dt):
+    """last_seen_at → epoch 秒（None→0）；SQLite 讀回可能 naive，補 UTC 再取 timestamp，
+    避免 naive/aware datetime 直接比較丟 TypeError。"""
+    if dt is None:
+        return 0.0
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt.timestamp()
+
+
+def learned_conventions(limit=30):
+    """回 [(keyword, 分類名)]，只含有權威分類者；釘選優先，其餘 count 高 + 近期。"""
+    by_kw = defaultdict(list)
+    for r in KeywordCategoryStat.query.all():
+        by_kw[r.keyword].append(r)
+    cat_name = {c.id: c.name for c in Category.query.all()}
+    items = []
+    for kw, rs in by_kw.items():
+        cat = _resolve_from_rows(rs)
+        if cat is None or cat not in cat_name:
+            continue
+        pinned = any(r.pinned for r in rs)
+        max_count = max(r.count for r in rs)
+        last_ts = max((_last_ts(r.last_seen_at) for r in rs), default=0.0)
+        items.append((pinned, max_count, last_ts, kw, cat))
+    # 全數值排序：釘選優先(not pinned 升冪) → count 降 → 近期降
+    items.sort(key=lambda t: (not t[0], -t[1], -t[2]))
+    return [(kw, cat_name[cat]) for _, _, _, kw, cat in items[:limit]]
