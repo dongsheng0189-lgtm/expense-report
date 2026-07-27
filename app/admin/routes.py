@@ -1,6 +1,6 @@
 import ipaddress
 from datetime import datetime, timezone
-from flask import Blueprint, request, jsonify
+from flask import Blueprint, request, jsonify, current_app
 from sqlalchemy import and_, or_
 
 from app.extensions import db
@@ -9,6 +9,8 @@ from app.models.store import Store
 from app.models.device import Device
 from app.models.login_lock import LoginLock
 from app.models.security_event import SecurityEvent
+from app.models.push_subscription import PushSubscription
+from app.push import webpush as push
 from app.auth.decorators import current_user, role_required
 from app.security.edge import get_real_client_ip
 
@@ -478,6 +480,50 @@ def security_ack():
     )
     db.session.commit()
     return jsonify(status="ok", unack_count=0)
+
+
+@admin_bp.get("/push/public-key")
+@role_required("super_admin")
+def push_public_key():
+    if not push.push_enabled():
+        return jsonify(status="disabled")
+    return jsonify(status="ok", key=current_app.config["VAPID_PUBLIC_KEY"])
+
+
+@admin_bp.post("/push/subscribe")
+@role_required("super_admin")
+def push_subscribe():
+    if not push.push_enabled():
+        return jsonify(status="disabled"), 503
+    body = request.get_json(silent=True) or {}
+    endpoint = body.get("endpoint")
+    keys = body.get("keys") or {}
+    p256dh = keys.get("p256dh")
+    auth = keys.get("auth")
+    if not endpoint or not p256dh or not auth:
+        return jsonify(status="error", message="缺少必要欄位"), 400
+    me = current_user()
+    row = PushSubscription.query.filter_by(endpoint=endpoint).first()
+    if row is None:
+        row = PushSubscription(endpoint=endpoint)
+        db.session.add(row)
+    row.user_id = me.id
+    row.p256dh = p256dh
+    row.auth = auth
+    db.session.commit()
+    return jsonify(status="ok")
+
+
+@admin_bp.post("/push/unsubscribe")
+@role_required("super_admin")
+def push_unsubscribe():
+    body = request.get_json(silent=True) or {}
+    endpoint = body.get("endpoint")
+    me = current_user()
+    if endpoint:
+        PushSubscription.query.filter_by(endpoint=endpoint, user_id=me.id).delete()
+        db.session.commit()
+    return jsonify(status="ok")
 
 
 def _revoke_device_row(device):
