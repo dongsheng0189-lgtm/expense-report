@@ -22,6 +22,8 @@ boto3==1.35.99
 # prod Postgres driver（比照 webapp/Weather）。dev 走 sqlite 用不到，但 image 需內含
 # 才能在 DATABASE_URL 指向 Postgres 時連得上（否則 prod 部署會連 DB 失敗）。
 psycopg2-binary==2.9.12
+# Web Push 推播（P2-c）：VAPID 簽章 + payload 加密（連帶 requests / cryptography / http-ece / py-vapid）
+pywebpush==2.3.0
 
 # 以下為 transitive 依賴，釘到「2026-07-20 已測綠」的 patch 版（否則 pip-compile 會漂到更新 patch，
 # 與實測環境不符）。之後升版時可移除這幾行讓其自由解析、再重測。

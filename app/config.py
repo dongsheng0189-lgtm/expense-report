@@ -51,6 +51,11 @@ class Config:
     # Cloudflare 邊緣信任：Transform Rule 在「CF→原站」加的共享密鑰 header 值。
     # 空值＝未部署在 CF 後（dev/local）→ CF-only 閘停用、真實 IP 退回 remote_addr。
     CLOUDFLARE_SHARED_SECRET = os.environ.get("CLOUDFLARE_SHARED_SECRET", "")
+    # Web Push 推播（P2-c）。金鑰自產一次、走 Zeabur env；未設則推播自動關閉。
+    VAPID_PUBLIC_KEY = os.environ.get("VAPID_PUBLIC_KEY", "")
+    VAPID_PRIVATE_KEY = os.environ.get("VAPID_PRIVATE_KEY", "")
+    VAPID_SUBJECT = os.environ.get("VAPID_SUBJECT", "mailto:admin@example.com")
+    WEBPUSH_TIMEOUT = int(os.environ.get("WEBPUSH_TIMEOUT", "10"))
     CLOUDFLARE_ORIGIN_VERIFY_HEADER = os.environ.get("CLOUDFLARE_ORIGIN_VERIFY_HEADER", "X-Origin-Verify")
     # HSTS 只在 prod 開（避免本機 https 被釘）。
     HSTS_ENABLED = os.environ.get("HSTS_ENABLED", "false").lower() == "true"
