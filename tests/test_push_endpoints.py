@@ -78,3 +78,35 @@ def test_unsubscribe_deletes_own(app):
     assert c.post("/admin/push/unsubscribe", json={"endpoint": "https://push/y"}).status_code == 200
     with app.app_context():
         assert PushSubscription.query.filter_by(endpoint="https://push/y").count() == 0
+
+
+def test_public_key_disabled_response(app):
+    app.config["VAPID_PUBLIC_KEY"] = ""
+    app.config["VAPID_PRIVATE_KEY"] = ""
+    c = _login(app, app._ids["sa"], "devSA")
+    r = c.get("/admin/push/public-key")
+    assert r.status_code == 200
+    body = r.get_json()
+    assert body == {"status": "disabled"}
+    assert "key" not in body
+
+
+def test_unsubscribe_cannot_delete_other_users_subscription(app):
+    with app.app_context():
+        sa2 = User(name="老闆2", role="super_admin", store_id=None)
+        sa2.set_password("333333")
+        db.session.add(sa2); db.session.commit()
+        db.session.add(Device(client_uid="devSA2", is_approved=True, bound_user_id=sa2.id))
+        db.session.commit()
+        sa2_id = sa2.id
+
+    c_a = _login(app, app._ids["sa"], "devSA")
+    c_b = _login(app, sa2_id, "devSA2")
+
+    body = {"endpoint": "https://push/bshared", "keys": {"p256dh": "k", "auth": "a"}}
+    assert c_b.post("/admin/push/subscribe", json=body).status_code == 200
+
+    r = c_a.post("/admin/push/unsubscribe", json={"endpoint": "https://push/bshared"})
+    assert r.status_code == 200
+    with app.app_context():
+        assert PushSubscription.query.filter_by(endpoint="https://push/bshared").count() == 1
