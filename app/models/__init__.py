@@ -13,10 +13,11 @@ from app.models.accounting_period import AccountingPeriod
 from app.models.login_lock import LoginLock
 from app.models.security_event import SecurityEvent
 from app.models.push_subscription import PushSubscription
+from app.models.keyword_category_stat import KeywordCategoryStat
 
 __all__ = [
     "Store", "User", "ROLES", "is_valid_pin", "Category", "DocType",
     "Device", "FxRate", "Expense", "Handover", "AuditLog", "OcrLog",
     "AppSetting", "AccountingPeriod", "LoginLock", "SecurityEvent",
-    "PushSubscription",
+    "PushSubscription", "KeywordCategoryStat",
 ]
