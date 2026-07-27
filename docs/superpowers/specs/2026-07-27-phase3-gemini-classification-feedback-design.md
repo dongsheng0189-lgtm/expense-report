@@ -13,7 +13,9 @@
 
 **核心原則**：只改「建議分類」的預設值，**絕不自動核銷**；人（員工/主管/會計）仍在既有流程中確認、可推翻，推翻本身又回饋成新訊號。
 
-**YAGNI（v1 不做）**：學習表的管理/檢視 UI、每店分表、語意向量檢索、跨關鍵詞同義合併（交給 Gemini 語意處理）。
+**會計手動槓桿**：v1 提供**會計專用**的學習表管理 UI（檢視/刪除/釘選/手動新增），讓學壞的規則能即時修掉、沒資料前能先「種」慣例。**釘選（pinned）＝立即權威、蓋過自動 count**。
+
+**YAGNI（v1 不做）**：每店分表、語意向量檢索、跨關鍵詞同義合併（交給 Gemini 語意處理）、給會計以外角色的管理權。
 
 ## 2. 現況與地基（訊號可導出）
 
@@ -29,8 +31,9 @@
 - 學習範圍 = **全域統一**（會計採一套歸類，不分店；學習表無 `store_id`）。
 - 權威標籤 = **會計核銷（reconciled）時的最終分類**；只在此捕捉，員工/主管中途編輯不直接訓練。
 - B 覆蓋強度 = **只改建議、不自動核銷**。
-- 高信心門檻 = **count ≥ 3 且為該關鍵詞的多數分類**（數字可調）。
-- v1 **無管理 UI**。
+- 高信心門檻 = **count ≥ 3 且為該關鍵詞的唯一領先分類**（數字可調）。
+- **會計手動管理 UI（v1 做）**：檢視/刪一列/刪整個關鍵詞/釘選/取消釘選/手動新增。**只給 `accountant`**（super_admin 也不管理）。
+- **釘選（pinned）語意**：手動釘選 = **立即權威、蓋過自動 count**；手動新增 = 建立一條**釘選**規則（種子）；每個 keyword 至多一條釘選。
 
 ## 4. 學習迴路（資料流）
 
@@ -61,11 +64,16 @@
 - `keyword`（String，正規化後的關鍵詞，index）
 - `category_id`（FK `categories.id`）
 - `count`（Integer，預設 0）
+- `pinned`（Boolean，預設 False；人手釘選＝權威）
 - `last_seen_at`（DateTime，UTC）
 - 唯一鍵 `(keyword, category_id)`。
 
-**「學到分類」＝** 該 keyword 下 `count` 最高的 category。
-**「高信心」的明確定義（唯一規則，全案共用）**：該 keyword 存在某 category 滿足 `count ≥ 3` **且**其 count **嚴格大於**同 keyword 其他所有 category 的 count（唯一領先）。若最高值並列（無唯一領先）→ 不算高信心（避免搖擺）。
+**權威分類解析（`resolve_category(keyword)`，A 與 B 共用的唯一規則）**，依序：
+1. 該 keyword 有 `pinned=True` 的列 → 回該 category（**釘選立即權威，蓋過 count**）。每個 keyword 至多一條釘選（UI 保證；釘新的會先取消舊的）。
+2. 否則若存在某 category 滿足 `count ≥ 3` **且**其 count **嚴格大於**同 keyword 其他所有 category 的 count（唯一領先）→ 回該 category。
+3. 否則 → 無權威分類（None）。
+
+「並列最高」（無唯一領先且無釘選）→ None，避免搖擺。
 
 **關鍵詞正規化**：`strip()` + 轉小寫（英數）+ 去除多餘空白；中文不斷詞（Gemini 已回乾淨關鍵詞）。正規化函式集中一處，捕捉與查詢共用。
 
@@ -81,26 +89,41 @@
 ## 8. B 覆蓋層（OCR 後、寫入 Expense 前）
 
 `app/expenses/tasks.py`（Gemini 結果落地處，`e.category_id = _valid_category_id(...)` 附近）：
-- 對 Gemini 回的每個 item `normalize()` 後查學習表；收集命中的高信心規則（§6 定義：count≥3 且唯一領先）。
-- 決策：若有高信心命中且與 Gemini 建議不同 → **改用學到的分類當建議**；多個 item 命中不同分類時，取 count 最高者。無命中或未達門檻 → 保留 Gemini 原建議。
+- 對 Gemini 回的每個 item `normalize()` 後呼叫 `resolve_category(keyword)`（§6：釘選優先，否則 count≥3 唯一領先）。
+- 決策：若有 item 解析出權威分類且與 Gemini 建議不同 → **改用它當建議**。多個 item 解析出不同分類時，優先取**釘選**的；皆釘選或皆非釘選則取 count 最高者。全部無權威分類 → 保留 Gemini 原建議。
 - 只寫 `category_id` 建議值；**不改 status、不核銷**。
 
 ## 9. A 提示層
 
 `app/ocr/prompt.py` 組指示時：
-- 查全域學習表 top-N（依 count 高 + 近期 `last_seen_at`；N 設上限如 30 控制 prompt 大小），組成「已知慣例：`關鍵詞 → 分類名`」清單附在分類清單之後。
-- 學習表為空 → 不加該段（等同現狀）。
+- 取所有「有權威分類」的關鍵詞（`resolve_category` 非 None：釘選 + count 高信心），組成「已知慣例：`關鍵詞 → 分類名`」清單附在分類清單之後。排序：**釘選優先**，其餘依 count 高 + 近期 `last_seen_at`；取 top-N（上限如 30，控制 prompt 大小）。
+- 無任何權威慣例 → 不加該段（等同現狀）。
 
-## 10. 測試（後端 TDD，皆用 mock，不需真 Gemini）
+## 10. 會計管理 UI + 端點（`role_required("accountant")`）
+
+**端點**（掛在會計工作區；建議新 blueprint `learning` 或併入 `reconcile_bp`，路徑前綴如 `/reconcile/learning`）：
+- `GET  …/learning` → 依 keyword 分組列出：每組 `[{category_id, category_name, count, pinned, last_seen_at}]` + 該組目前 `resolve_category` 採用哪個 + 是否高信心。
+- `POST …/learning/pin` body `{keyword, category_id}` → 把該列設 `pinned=True`，並取消同 keyword 其他列的釘選（保證至多一釘）。列不存在則建立（count=0, pinned=True）＝**手動新增/種子**。
+- `POST …/learning/unpin` body `{keyword, category_id}` → `pinned=False`。
+- `DELETE …/learning/row` body `{keyword, category_id}` → 刪該列。
+- `DELETE …/learning/keyword` body `{keyword}` → 刪該 keyword 全部列。
+
+所有寫入端點沿用全域 CSRF Origin 閘（P2-b③，unsafe 方法自動涵蓋）。
+
+**前端**：會計工作區新增「分類學習」分頁，呼叫上述端點；列表顯示關鍵詞→分類（count/釘選/目前採用/高信心徽章），提供 釘選/取消/刪列/刪關鍵詞/手動新增 操作。純邏輯（排序/分組/徽章判定）可抽出走 node 測試；DOM 互動屬手動 QA。
+
+## 11. 測試（後端 TDD，皆用 mock，不需真 Gemini）
 
 - prompt/schema：Gemini mock 回含 `items` → 解析寫進 `ocr_raw`；缺 `items` → 容錯回 `[]`。
 - 捕捉：核銷單張/批次 → 對應 `(keyword, category)` upsert +1；跳過條件（無收據/null 分類/無 items/空關鍵詞）不寫；寫入失敗不中斷核銷。
-- B 覆蓋：命中高信心（§6：count≥3 且唯一領先）→ 建議被改；未達門檻/並列/無命中 → 不改；多命中取最高。
-- A 提示：學習表有資料 → prompt 含 top-N 慣例段；空表 → 不含。
+- `resolve_category`：釘選優先（蓋過更高 count 的非釘選）；無釘選時 count≥3 唯一領先才回；並列/未達門檻回 None。
+- B 覆蓋：解析出權威分類（釘選或高信心）→ 建議被改；多命中釘選優先、否則取最高；全無 → 不改。
+- A 提示：有權威慣例 → prompt 含 top-N（釘選優先）；全無 → 不含。
+- 管理端點：`accountant` 才能存取（他角色 403）；pin 取消同 keyword 舊釘且列不存在則建立（種子）；unpin/刪列/刪關鍵詞正確；種子後 `resolve_category` 立即回該分類（不需 count）。
 - 正規化：大小寫/空白/中文關鍵詞一致。
 
-## 11. 誠實限制
+## 12. 誠實限制
 
-- 沒 prod 資料前，A/B 皆空、等同現狀；上線累積後才顯效。
+- 沒 prod 資料前，A/B 皆空、等同現狀；上線累積後才顯效（會計可先手動種釘選慣例）。
 - 純文字關鍵詞比對，成效上限取決於 Gemini 抽 `items` 的品質。
 - 全域統一假設「會計一套歸類」成立；若未來多會計歸類不一致，需再議（v1 不處理）。
