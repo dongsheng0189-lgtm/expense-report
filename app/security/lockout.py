@@ -91,7 +91,13 @@ def record_failure(key, detail=""):
             event_type="login_lockout",
             detail=f"登入連續失敗達上限，已鎖定 {key}（{int(backoff/60)} 分鐘）。最近：{detail}",
         ))
-    db.session.commit()
+    try:
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        logger.warning("record_failure commit failed key=%s", key, exc_info=True)
+        # commit 失敗就當這次累加沒發生：回傳「未鎖定」的安全預設，不誤觸 push 通知。
+        return False
     if just_locked:
         try:
             from app.push.webpush import notify_lockout
@@ -106,4 +112,8 @@ def clear_attempts(key):
     row = LoginLock.query.filter_by(key=key).first()
     if row:
         db.session.delete(row)
-        db.session.commit()
+        try:
+            db.session.commit()
+        except Exception:
+            db.session.rollback()
+            logger.warning("clear_attempts commit failed key=%s", key, exc_info=True)

@@ -2,6 +2,7 @@ import ipaddress
 from datetime import datetime, timezone
 from flask import Blueprint, request, jsonify, current_app
 from sqlalchemy import and_, or_
+from sqlalchemy.exc import IntegrityError
 
 from app.extensions import db
 from app.models.user import User, ROLES, is_valid_pin
@@ -443,14 +444,24 @@ def _aware(dt):
 @role_required("super_admin")
 def security_overview():
     now = datetime.now(timezone.utc)
-    active = []
     rows = LoginLock.query.filter(LoginLock.locked_until.isnot(None)).all()
+    parsed = []
+    uids = set()
     for r in rows:
         lu = _aware(r.locked_until)
         if lu is None or lu <= now:
             continue
         uid, _, ip = (r.key or "").partition("|")
-        dev = Device.query.filter_by(client_uid=uid).first() if uid and uid != "-" else None
+        parsed.append((r, lu, uid, ip))
+        if uid and uid != "-":
+            uids.add(uid)
+    devices_by_uid = (
+        {d.client_uid: d for d in Device.query.filter(Device.client_uid.in_(uids)).all()}
+        if uids else {}
+    )
+    active = []
+    for r, lu, uid, ip in parsed:
+        dev = devices_by_uid.get(uid)
         active.append({
             "id": r.id, "device_uid": uid, "ip": ip,
             "locked_until": lu.isoformat(), "lock_count": r.lock_count,
@@ -510,7 +521,17 @@ def push_subscribe():
     row.user_id = me.id
     row.p256dh = p256dh
     row.auth = auth
-    db.session.commit()
+    try:
+        db.session.commit()
+    except IntegrityError:
+        # select-then-insert 非原子：並發同 endpoint 撞 unique → rollback 後改 update 既有列。
+        db.session.rollback()
+        row = PushSubscription.query.filter_by(endpoint=endpoint).first()
+        if row is not None:
+            row.user_id = me.id
+            row.p256dh = p256dh
+            row.auth = auth
+            db.session.commit()
     return jsonify(status="ok")
 
 

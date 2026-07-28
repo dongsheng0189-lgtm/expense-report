@@ -1,7 +1,7 @@
 import time
 from urllib.parse import urlsplit
 
-from flask import request, session, jsonify, current_app
+from flask import request, session, jsonify, current_app, g, has_request_context
 
 from app.models.user import User
 from app.models.device import Device
@@ -25,15 +25,25 @@ _EXEMPT_PATHS = ("/health", "/sw.js", "/auth/logout", "/")
 
 
 def is_seed_mode():
-    """任一成立即 seed mode：無 super_admin / 無已核准裝置 / 所有 super_admin 無臉。"""
+    """任一成立即 seed mode：無 super_admin / 無已核准裝置 / 所有 super_admin 無臉。
+    同一請求內 device gate、location gate 各查一次，用 flask.g 快取避免重複查詢；
+    快取綁請求生命週期（無 request context 時，如單元測試直接呼叫，每次都即時重查）。"""
+    if has_request_context() and "_seed_mode" in g:
+        return g._seed_mode
+
     admins = User.query.filter_by(role="super_admin").all()
     if not admins:
-        return True
-    if Device.query.filter_by(is_approved=True, is_revoked=False).count() == 0:
-        return True
-    if all(a.face_encoding is None for a in admins):
-        return True
-    return False
+        result = True
+    elif Device.query.filter_by(is_approved=True, is_revoked=False).count() == 0:
+        result = True
+    elif all(a.face_encoding is None for a in admins):
+        result = True
+    else:
+        result = False
+
+    if has_request_context():
+        g._seed_mode = result
+    return result
 
 
 def _is_exempt(path):

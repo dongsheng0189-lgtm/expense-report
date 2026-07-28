@@ -1,6 +1,18 @@
+import ipaddress
 import json
 from datetime import datetime, timezone
 from app.extensions import db
+
+
+def _normalize_ip_or_cidr(s):
+    """能 parse 成 IP/CIDR 的正規化為標準字串（同位址不同寫法/空白視為同一個）；
+    不合法值回 None，呼叫端沿用原字串（不驗證、不丟棄，維持既有語意）。"""
+    try:
+        if "/" in s:
+            return str(ipaddress.ip_network(s, strict=False))
+        return str(ipaddress.ip_address(s))
+    except ValueError:
+        return None
 
 
 class Store(db.Model):
@@ -29,4 +41,17 @@ class Store(db.Model):
             return []
 
     def set_allowed_ips(self, ips):
-        self.allowed_ips = json.dumps(list(ips))
+        """trim 後、能 parse 成 IP/CIDR 者正規化再去重（避免同一位址因空白/寫法不同被
+        視為不同值）；不合法值原樣保留（不驗證、不丟棄），只用 trim 後字串去重。"""
+        seen = set()
+        result = []
+        for x in ips:
+            s = str(x).strip()
+            key = _normalize_ip_or_cidr(s)
+            if key is None:
+                key = s
+            if key in seen:
+                continue
+            seen.add(key)
+            result.append(key)
+        self.allowed_ips = json.dumps(result)

@@ -9,6 +9,12 @@ def test_store_allowed_ips_roundtrip():
     assert s.get_allowed_ips() == ["1.2.3.4", "10.0.0.0/24"]
 
 
+def test_store_allowed_ips_dedup_normalizes_whitespace():
+    s = Store(name="A", code="A")
+    s.set_allowed_ips(["192.168.1.0/24", " 192.168.1.0/24 "])
+    assert s.get_allowed_ips() == ["192.168.1.0/24"]
+
+
 def test_store_allowed_ips_bad_json_returns_empty():
     s = Store(name="A", code="A")
     s.allowed_ips = "not-json"

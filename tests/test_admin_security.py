@@ -91,7 +91,7 @@ def test_unlock_deletes_lock(app):
     r = c.post(f"/admin/security/locks/{lid}/unlock")
     assert r.status_code == 200 and r.get_json()["status"] == "ok"
     with app.app_context():
-        assert LoginLock.query.get(lid) is None
+        assert db.session.get(LoginLock, lid) is None
 
 
 def test_unlock_404_when_missing(app):

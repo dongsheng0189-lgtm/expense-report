@@ -110,9 +110,9 @@ def verify():
     password = str(data.get("password") or "")
     face_image = data.get("face_image")
 
-    def _fail(payload, code=None):
+    def _fail(payload):
         record_failure(key, payload.get("status", ""))
-        return (jsonify(**payload), code) if code else jsonify(**payload)
+        return jsonify(**payload)
 
     pin_users = [u for u in _candidate_users() if u.check_password(password)]
     if not pin_users:
