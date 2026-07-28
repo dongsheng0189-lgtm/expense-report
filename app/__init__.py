@@ -56,6 +56,9 @@ def create_app(config_object=None):
     from app.reconcile import reconcile_bp
     app.register_blueprint(reconcile_bp)
 
+    from app.learning.routes import learning_bp
+    app.register_blueprint(learning_bp)
+
     from app.reports import report_bp
     app.register_blueprint(report_bp)
 

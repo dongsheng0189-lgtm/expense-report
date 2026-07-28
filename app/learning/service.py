@@ -118,3 +118,87 @@ def learned_conventions(limit=30):
     # 全數值排序：釘選優先(not pinned 升冪) → count 降 → 近期降
     items.sort(key=lambda t: (not t[0], -t[1], -t[2]))
     return [(kw, cat_name[cat]) for _, _, _, kw, cat in items[:limit]]
+
+
+def _valid_category(category_id):
+    from app.models import Category
+    if isinstance(category_id, bool) or category_id is None:
+        return None
+    try:
+        cid = int(category_id)
+    except (TypeError, ValueError):
+        return None
+    return cid if db.session.get(Category, cid) is not None else None
+
+
+def list_grouped():
+    """回 [{keyword, chosen_category_id, rows:[{category_id, category_name, count, pinned, last_seen_at}]}]。"""
+    from collections import defaultdict
+    from app.models import Category
+    cat_name = {c.id: c.name for c in Category.query.all()}
+    by_kw = defaultdict(list)
+    for r in KeywordCategoryStat.query.all():
+        by_kw[r.keyword].append(r)
+    out = []
+    for kw, rs in sorted(by_kw.items()):
+        out.append({
+            "keyword": kw,
+            "chosen_category_id": _resolve_from_rows(rs),
+            "rows": [{
+                "category_id": r.category_id,
+                "category_name": cat_name.get(r.category_id),
+                "count": r.count, "pinned": r.pinned,
+                "last_seen_at": r.last_seen_at.isoformat() if r.last_seen_at else None,
+            } for r in sorted(rs, key=lambda x: x.count, reverse=True)],
+        })
+    return out
+
+
+def pin(keyword, category_id):
+    kw = normalize_keyword(keyword)
+    cid = _valid_category(category_id)
+    if not kw or cid is None:
+        return False
+    for r in KeywordCategoryStat.query.filter_by(keyword=kw, pinned=True).all():
+        if r.category_id != cid:
+            r.pinned = False
+    row = KeywordCategoryStat.query.filter_by(keyword=kw, category_id=cid).first()
+    if row is None:
+        db.session.add(KeywordCategoryStat(
+            keyword=kw, category_id=cid, count=0, pinned=True,
+            last_seen_at=datetime.now(timezone.utc)))
+    else:
+        row.pinned = True
+    db.session.commit()
+    return True
+
+
+def unpin(keyword, category_id):
+    kw = normalize_keyword(keyword)
+    cid = _valid_category(category_id)
+    if not kw or cid is None:
+        return False
+    row = KeywordCategoryStat.query.filter_by(keyword=kw, category_id=cid).first()
+    if row:
+        row.pinned = False
+        db.session.commit()
+    return True
+
+
+def delete_row(keyword, category_id):
+    kw = normalize_keyword(keyword)
+    cid = _valid_category(category_id)
+    if not kw or cid is None:
+        return False
+    KeywordCategoryStat.query.filter_by(keyword=kw, category_id=cid).delete()
+    db.session.commit()
+    return True
+
+
+def delete_keyword(keyword):
+    kw = normalize_keyword(keyword)
+    if not kw:
+        return False
+    KeywordCategoryStat.query.filter_by(keyword=kw).delete()
+    db.session.commit()
+    return True
