@@ -54,9 +54,9 @@ export async function renderLearning(container, api) {
   const rowsHtml = groups.map((g) => `
     <tr>
       <td data-label="關鍵詞">${escapeHtml(g.keyword)}</td>
-      <td data-label="採用">${escapeHtml((g.rows.find((r) => r.category_id === g.chosen_category_id) || {}).category_name || '—')}
+      <td data-label="AI分類">${escapeHtml((g.rows.find((r) => r.category_id === g.chosen_category_id) || {}).category_name || '—')}
         <span class="wk-badge ${badgeClassFor(g)}">${badgeFor(g)}</span></td>
-      <td data-label="分佈">${rowDistHtml(g)}</td>
+      <td data-label="會計自定義">${rowDistHtml(g)}</td>
       <td class="wk-rowbtns">
         <button class="wk-btn wk-btn-sm wk-btn-danger-soft" data-act="delkw" data-kw="${escapeHtml(g.keyword)}" type="button">刪除關鍵詞</button>
       </td>
@@ -66,7 +66,7 @@ export async function renderLearning(container, api) {
       <div class="wk-card-head"><span class="wk-card-title">分類學習</span></div>
       <div class="wk-card-body">${seedFormHtml(categories)}</div>
       ${groups.length ? `<div class="table-wrap"><table class="wk-table">
-        <thead><tr><th>關鍵詞</th><th>採用分類</th><th>分佈</th><th>操作</th></tr></thead>
+        <thead><tr><th>關鍵詞</th><th>AI分類</th><th>會計自定義</th><th>操作</th></tr></thead>
         <tbody>${rowsHtml}</tbody>
       </table></div>` : '<div class="wk-empty">尚無學習資料（會計核銷後累積，或手動新增釘選）</div>'}
     </div>`;
