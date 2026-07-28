@@ -32,12 +32,16 @@ COPY . .
 # 驗證 dlib 已裝好（零編譯）
 RUN python -c "import dlib; print('dlib OK')"
 
-RUN useradd -m -u 1000 appuser && chown -R appuser:appuser /app && \
+RUN chmod +x entrypoint.sh && \
+    useradd -m -u 1000 appuser && chown -R appuser:appuser /app && \
     chown -R appuser:appuser /usr/local/lib/python3.12/site-packages
 USER appuser
 
 EXPOSE 8080
 ENV PYTHONUNBUFFERED=1
 ENV SESSION_COOKIE_SECURE=true
+# flask db upgrade（entrypoint 用）需要 FLASK_APP
+ENV FLASK_APP=wsgi.py
 
-CMD ["gunicorn", "-c", "gunicorn.conf.py", "wsgi:app"]
+# 啟動：先 migrate 再 gunicorn（見 entrypoint.sh）
+CMD ["./entrypoint.sh"]
