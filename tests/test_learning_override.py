@@ -45,3 +45,14 @@ def test_override_pin_wins_over_count(app):
         db.session.commit()
         # 牛肉→a(count9 非釘選)、青菜→b(釘選)；釘選優先
         assert service.override_category(["牛肉", "青菜"], c) == b
+
+
+def test_override_skips_inactive_category(app):
+    with app.app_context():
+        a, _, x = _cats()
+        cat_x = db.session.get(Category, x)
+        cat_x.active = False
+        db.session.add(KeywordCategoryStat(keyword="電費", category_id=x, count=5))
+        db.session.commit()
+        # 電費解出的分類 x 已停用 → B 不應覆蓋，維持 gemini 給的 a
+        assert service.override_category(["電費"], a) == a

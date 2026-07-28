@@ -71,6 +71,7 @@ def override_category(items, gemini_category_id):
     否則回 gemini_category_id 原值。"""
     if not isinstance(items, list):
         return gemini_category_id
+    active_ids = {c.id for c in Category.query.filter_by(active=True).all()}
     hits = []  # (is_pinned, count, category_id)
     for it in items:
         kw = normalize_keyword(it)
@@ -78,7 +79,7 @@ def override_category(items, gemini_category_id):
             continue
         rows = KeywordCategoryStat.query.filter_by(keyword=kw).all()
         cat = _resolve_from_rows(rows)
-        if cat is None:
+        if cat is None or cat not in active_ids:
             continue
         is_pinned = any(r.pinned and r.category_id == cat for r in rows)
         cnt = max((r.count for r in rows if r.category_id == cat), default=0)
