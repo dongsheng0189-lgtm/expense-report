@@ -99,3 +99,6 @@ uv run --no-project --with pywebpush -- vapid --applicationServerKey   # 取 VAP
 ## 6. Migration 說明（重要）
 `entrypoint.sh` 在**每次容器啟動**跑 `flask db upgrade`。**單一 instance 部署**下最單純、安全（在 head 則 no-op）。
 若未來擴成**多 replica**，多容器同時 migrate 理論上會競爭 → 改為：Dockerfile CMD 改回純 `gunicorn`，migration 改用 Zeabur 一次性指令（服務 Terminal 跑 `flask db upgrade`）在部署後手動執行一次。
+
+<!-- 部署管線測試：2026-07-28 驗證 push→Zeabur 自動 build+deploy（此行無任何程式作用）。 -->
+
