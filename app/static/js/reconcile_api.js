@@ -34,4 +34,9 @@ export const rcApi = {
   closePreview: (pid) => j(`/reconcile/period/${pid}/close-preview`),
   closePeriod: (pid) => j(`/reconcile/period/${pid}/close`, { method: 'POST' }),
   unprocessed: () => j('/reconcile/unprocessed'),
+  learningList: () => j('/reconcile/learning'),
+  learningPin: (p) => j('/reconcile/learning/pin', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(p) }),
+  learningUnpin: (p) => j('/reconcile/learning/unpin', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(p) }),
+  learningDeleteRow: (p) => j('/reconcile/learning/row', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(p) }),
+  learningDeleteKeyword: (p) => j('/reconcile/learning/keyword', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(p) }),
 };

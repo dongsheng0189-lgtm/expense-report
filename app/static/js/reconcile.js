@@ -2,6 +2,7 @@ import { rcApi } from './reconcile_api.js';
 import { api as adminApi } from './admin_api.js';
 import { periodsApi } from './periods_api.js';
 import { renderMonthReport } from './month_report.js';
+import { renderLearning } from './learning_pane.js';
 import { escapeHtml, isValidPin } from './admin_util.js';
 import { categoryOptionsHtml, parseAmountInput, lightLabel } from './expenses_util.js';
 import { openImageLightbox } from './lightbox.js';
@@ -182,6 +183,7 @@ export async function showReconcilePanel(identity) {
     { key: 'reconcile', label: '核銷' },
     { key: 'period', label: '月結管理' },
     { key: 'report', label: '月報表' },
+    { key: 'learning', label: '分類學習' },
     { key: 'mypw', label: '我的密碼' },
   ];
 
@@ -777,6 +779,7 @@ export async function showReconcilePanel(identity) {
     if (state.tab === 'reconcile') await renderReconcile(body);
     else if (state.tab === 'period') await renderPeriod(body);
     else if (state.tab === 'report') await renderReport(body);
+    else if (state.tab === 'learning') await renderLearning(body, rcApi);
     else renderMyPassword(body);
   }
 
