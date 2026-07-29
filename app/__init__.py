@@ -30,6 +30,15 @@ def create_app(config_object=None):
     def health():
         return jsonify(status="ok")
 
+    @app.cli.command("seed")
+    def seed_cmd():
+        """Idempotent 種入預設分類與單據類型（entrypoint 於 migrate 後呼叫，確保 prod 有分類可選）。"""
+        from app.seeds.seed_categories import seed_categories
+        from app.seeds.seed_doc_types import seed_doc_types
+        seed_categories()
+        seed_doc_types()
+        print("[seed] categories + doc_types done")
+
     from app.auth import auth_bp
     app.register_blueprint(auth_bp)
 

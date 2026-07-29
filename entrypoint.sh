@@ -6,5 +6,8 @@ set -e
 echo "[entrypoint] running database migrations (flask db upgrade)…"
 flask db upgrade
 
+echo "[entrypoint] seeding defaults (categories + doc_types，idempotent)…"
+flask seed
+
 echo "[entrypoint] starting gunicorn…"
 exec gunicorn -c gunicorn.conf.py wsgi:app
