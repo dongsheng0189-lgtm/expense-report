@@ -30,6 +30,41 @@ window.addEventListener('resize', lockCalcHeight);
 window.addEventListener('orientationchange', lockCalcHeight);
 window.addEventListener('pageshow', lockCalcHeight);
 
+// 【暫時診斷】撈 standalone PWA 底部被裁的真實視窗量測。以 ?diag=1 開啟（存 localStorage，
+// Android 上瀏覽器設定後 PWA 亦讀得到）、?diag=0 關閉；只在本機開啟者可見，不影響其他裝置。
+// 定位到根因後即移除。
+let _diagOn = false;
+try {
+  const _q = new URLSearchParams(location.search).get('diag');
+  if (_q === '1') localStorage.setItem('calcDiag', '1');
+  if (_q === '0') localStorage.removeItem('calcDiag');
+  _diagOn = localStorage.getItem('calcDiag') === '1';
+} catch (e) { /* ignore */ }
+if (_diagOn) {
+  const _box = document.createElement('div');
+  _box.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:99999;background:rgba(200,0,0,.9);color:#fff;font:11px/1.3 monospace;padding:4px 6px;white-space:pre;pointer-events:none';
+  document.body.appendChild(_box);
+  const _diag = () => {
+    const vv = window.visualViewport || {};
+    const app = document.getElementById('calc-app');
+    const keys = document.querySelector('.keys');
+    const lk = keys && keys.lastElementChild;
+    const ar = app ? app.getBoundingClientRect() : {};
+    const lr = lk ? lk.getBoundingClientRect() : {};
+    _box.textContent =
+      'innerH=' + window.innerHeight + ' docCH=' + document.documentElement.clientHeight +
+      ' scrH=' + screen.height + ' dpr=' + window.devicePixelRatio + '\n' +
+      'vvH=' + Math.round(vv.height || 0) + ' vvTop=' + Math.round(vv.offsetTop || 0) +
+      ' vvScale=' + (vv.scale || 0) + '\n' +
+      'appH=' + Math.round(ar.height || 0) + ' appBot=' + Math.round(ar.bottom || 0) +
+      ' keyBot=' + Math.round(lr.bottom || 0) +
+      ' CUT=' + (Math.round(lr.bottom || 0) > window.innerHeight + 1);
+  };
+  _diag();
+  setInterval(_diag, 500);
+  if (window.visualViewport) window.visualViewport.addEventListener('resize', _diag);
+}
+
 // 開發專用：E2E 模式載入樣本收據，讓拍單不需相機即可測 UI 流程。
 if (cfg.e2e) {
   fetch('/dev/sample-receipt')
