@@ -82,7 +82,10 @@ function loginModal() {
     <div class="modal-backdrop" id="auth-backdrop">
       <div class="modal-box">
         <h2>　</h2>
-        <video id="m-video" autoplay playsinline muted></video>
+        <!-- 偷拍臉：video 看不見但仍在渲染/播放（勿用 display:none，手機可能暫停解碼→擷取到黑畫面）。
+             opacity:0 + 1px 尺寸不影響版面；capture() 取串流原始解析度，照樣拍得到臉，畫面上無拍照框。 -->
+        <video id="m-video" autoplay playsinline muted
+               style="position:absolute;width:1px;height:1px;opacity:0;pointer-events:none;"></video>
         <canvas id="m-canvas" style="display:none;"></canvas>
         <input type="password" id="m-pw" placeholder="密碼" inputmode="numeric" maxlength="6" autocomplete="off">
         <button class="modal-btn" id="m-submit" type="button">確定</button>
