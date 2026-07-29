@@ -857,9 +857,11 @@ tr[data-status="rejected"] .wk-status { background: var(--wk-bad-soft); color: v
 
 /* ---- 拍單 pane：取景框 / 快門 / cam-dock / 上傳（Task 2；值照原型 employee-mobile.html:111-158） ---- */
 #mb-pane-shoot.active{ padding:0; display:flex; flex-direction:column; height:100%; }
-.mb-viewfinder{ flex:1; position:relative; background:
+.mb-viewfinder{ flex:1; position:relative; isolation:isolate; background:
   radial-gradient(120% 90% at 50% 30%, var(--mb-cam-2), var(--mb-cam) 70%);
   display:flex; align-items:center; justify-content:center; min-height:220px; overflow:hidden; }
+  /* isolation:isolate 讓 #mb-cap-video 的 z-index:-1 關在本容器 stacking context 內，
+     畫在漸層背景之上（可見）、取景框/提示之下；否則負 z-index 會掉到祖父層被背景蓋住(鏡頭看不到)。 */
 .mb-vf-frame{ width:68%; aspect-ratio:3/4; max-height:64%; position:relative; }
 .mb-vf-frame::before,.mb-vf-frame::after,
 .mb-vf-frame b::before,.mb-vf-frame b::after{ content:""; position:absolute; width:26px; height:26px;
