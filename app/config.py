@@ -74,6 +74,8 @@ class Config:
     REAUTH_LOCK_ENABLED = os.environ.get("REAUTH_LOCK_ENABLED", "false").lower() in ("1", "true", "yes")
     # 閒置完全登出門檻（秒）：預設 15 分鐘（使用者 2026-07-29 由 30 分改為 15 分）。
     IDLE_MAX_SECONDS = int(os.environ.get("IDLE_MAX_SECONDS", str(15 * 60)))
+    # 建帳號必須錄臉：預設開（帳號皆需臉登入，避免建出無法登入的帳號）。可用環境變數關閉。
+    REQUIRE_FACE_ON_CREATE = os.environ.get("REQUIRE_FACE_ON_CREATE", "true").lower() in ("1", "true", "yes")
 
     # 地點閘（IP 白名單）：預設關；prod 設 true 才啟用。
     LOCATION_GATE_ENABLED = os.environ.get("LOCATION_GATE_ENABLED", "false").lower() == "true"
@@ -88,3 +90,5 @@ class TestConfig(Config):
     SQLALCHEMY_DATABASE_URI = "sqlite:///:memory:"
     EXPENSE_OCR_SYNC = True
     OCR_PROVIDER = "mock"
+    # 既有測試多以 API 建帳號、不帶臉；預設關閉此要求以免波及。專門測試自行開啟驗證。
+    REQUIRE_FACE_ON_CREATE = False

@@ -1,3 +1,4 @@
+import base64
 import ipaddress
 from datetime import datetime, timezone
 from flask import Blueprint, request, jsonify, current_app
@@ -14,6 +15,7 @@ from app.models.push_subscription import PushSubscription
 from app.push import webpush as push
 from app.auth.decorators import current_user, role_required
 from app.security.edge import get_real_client_ip
+from app.face.engine import encode_face_async
 
 admin_bp = Blueprint("admin", __name__, url_prefix="/admin")
 
@@ -138,8 +140,26 @@ def create_user():
         if role != "employee" or store_id != actor.store_id:
             return jsonify(status="error", message="forbidden"), 403
 
+    # 建帳號必須錄臉（帳號皆需臉登入；REQUIRE_FACE_ON_CREATE prod 預設開）。有臉則當場驗到臉
+    # 才連同編碼一起建立（原子）；沒臉且要求開啟則拒絕，不建立無臉帳號。
+    face_image = data.get("face_image")
+    encoding = None
+    if face_image:
+        try:
+            img_bytes = base64.b64decode(str(face_image).split(",")[-1])
+        except Exception:
+            img_bytes = b""
+        encoding = encode_face_async(img_bytes)
+        if encoding is None:
+            return jsonify(status="face_not_found", message="未偵測到人臉，請重新錄臉"), 400
+    elif current_app.config.get("REQUIRE_FACE_ON_CREATE", True):
+        return jsonify(status="face_required", message="必須先錄臉才能建立帳號"), 400
+
     user = User(name=name, role=role, store_id=store_id)
     user.set_password(password)
+    if encoding is not None:
+        import numpy as np
+        user.face_encoding = np.asarray(encoding, dtype=np.float64).tobytes()
     db.session.add(user); db.session.commit()
     return jsonify(status="ok", id=user.id)
 

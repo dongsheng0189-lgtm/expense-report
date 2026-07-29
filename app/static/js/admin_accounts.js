@@ -175,7 +175,7 @@ export function renderAccounts(container, ctx) {
   function resetFaceCapture() {
     pendingFace = null;
     const st = container.querySelector('#acc-cap-status');
-    if (st) { st.textContent = '未錄臉'; st.style.color = '#888'; }
+    if (st) { st.textContent = '未錄臉（必填）'; st.style.color = '#888'; }
     const capBtn = container.querySelector('#acc-cap');
     if (capBtn) capBtn.textContent = '錄臉';
   }
@@ -220,7 +220,7 @@ export function renderAccounts(container, ctx) {
         <input class="wk-input" type="password" id="acc-pw" placeholder="6位密碼" inputmode="numeric" maxlength="6" autocomplete="off">
         ${roleSel} ${storeSel}
         <button class="wk-btn wk-btn-secondary" id="acc-cap" type="button">錄臉</button>
-        <span class="ap-face-status" id="acc-cap-status" style="color:#888;">未錄臉</span>
+        <span class="ap-face-status" id="acc-cap-status" style="color:#888;">未錄臉（必填）</span>
         <button class="wk-btn wk-btn-primary" id="acc-add" type="button">建立帳號</button>
       </div>`;
     const pw = createEl.querySelector('#acc-pw');
@@ -236,7 +236,9 @@ export function renderAccounts(container, ctx) {
     const role = container.querySelector('#acc-role').value;
     if (!name) { setMsg('請填姓名', false); return; }
     if (!isValidPin(pw)) { setMsg('密碼需為 6 位數字', false); return; }
-    const payload = { name, password: pw, role };
+    // 錄臉必填：帳號皆需臉登入，沒臉不建立（後端亦強制）。
+    if (!pendingFace) { setMsg('請先錄臉才能建立帳號', false); return; }
+    const payload = { name, password: pw, role, face_image: pendingFace };
     if (isSuper) {
       const storeEl = container.querySelector('#acc-store');
       if (!storeEl || !storeEl.value) { setMsg('請選擇店別', false); return; }
@@ -248,21 +250,15 @@ export function renderAccounts(container, ctx) {
     try {
       const { status, data } = await api.createUser(payload);
       if (status === 200 && data.status === 'ok') {
-        // 若表單已擷取人臉，一併錄到新帳號
-        if (pendingFace && data.id) {
-          try {
-            const fr = await api.enrollFace(data.id, pendingFace);
-            if (fr.status === 200 && fr.data.status === 'ok') setMsg('已建立帳號並錄臉', true);
-            else if (fr.data && fr.data.status === 'face_not_found') setMsg('帳號已建立，但未偵測到人臉；可在清單列「錄臉」重錄', false);
-            else setMsg('帳號已建立，但錄臉失敗；可在清單列「錄臉」重錄', false);
-          } catch (e2) { setMsg('帳號已建立，但錄臉失敗；可在清單列「錄臉」重錄', false); }
-        } else {
-          setMsg('已建立帳號', true);
-        }
+        setMsg('已建立帳號並錄臉', true);
         container.querySelector('#acc-name').value = '';
         container.querySelector('#acc-pw').value = '';
         resetFaceCapture();
         await loadList();
+      } else if (data.status === 'face_not_found') {
+        setMsg('未偵測到人臉，請重新錄臉', false);
+      } else if (data.status === 'face_required') {
+        setMsg('請先錄臉才能建立帳號', false);
       } else if (status === 403) setMsg('無權限', false);
       else setMsg('建立失敗（' + (data.message || '') + '）', false);
     } catch (e) { setMsg('建立失敗，請重試', false); }
