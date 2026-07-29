@@ -1141,7 +1141,13 @@ tr[data-status="rejected"] .wk-status { background: var(--wk-bad-soft); color: v
 .mb-admin-embed .table-wrap{ overflow-x:visible; }
 /* 例外：月報表交叉表（.wk-xt，min-width:640px、首欄 sticky）在手機殼內仍需橫捲看各店欄位，
    不走上面清單表的卡片化（.wk-table）。specificity 高於上一行故勝出，只命中交叉表。 */
-.mb-admin-embed .table-wrap:has(.wk-xt){ overflow-x:auto; -webkit-overflow-scrolling:touch; }
+.mb-admin-embed .table-wrap:has(.wk-xt),
+.mb-admin-embed .table-wrap:has(.wk-audit-table){ overflow-x:auto; -webkit-overflow-scrolling:touch; }
+/* 手機殼：月報表交叉表用 table-layout:fixed，才能把 sticky 首欄(科目)壓窄、讓金額欄看得到
+   （auto layout 會忽略 cell 的 max-width、依內容撐寬）。桌機 .wk-xt 不在 embed 內、維持 auto。 */
+.mb-admin-embed .wk-xt{ table-layout:fixed; }
+.mb-admin-embed .wk-xt th:first-child,
+.mb-admin-embed .wk-xt td:first-child{ width:92px; min-width:92px; white-space:normal; word-break:break-word; }
 .mb-admin-embed .wk-card:has(.wk-table){ border:0; background:none; box-shadow:none; padding:0; } /* 攤平外層卡，只留每列卡 */
 .mb-admin-embed .wk-table{ min-width:0; width:100%; border-collapse:collapse; }
 .mb-admin-embed .wk-table thead{ display:none; }                       /* 隱藏表頭，改用每格標籤 */
