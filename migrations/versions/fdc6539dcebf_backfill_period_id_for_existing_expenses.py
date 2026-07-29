@@ -25,6 +25,22 @@ depends_on = None
 
 
 def upgrade():
+    # 先用 alembic 目前這條連線（op.get_bind）判斷有沒有「舊單」要回填。
+    #
+    # 為何不直接呼叫 ORM 的 backfill_periods()：alembic 預設把整批 migration 包在
+    # 單一交易裡，執行到這支時，前面 CREATE TABLE expenses 仍在同一交易、尚未 commit。
+    # 而 backfill_periods() 走 db.session（ORM）會「另開一條連線」，在 Postgres 下那條
+    # 連線看不到本交易未 commit 的 expenses 表 → relation "expenses" does not exist，
+    # 全新部署必崩（SQLite 不會犯，故本機/測試測不出來）。改用 op.get_bind() 這條「建表
+    # 的同一連線」來查，才看得到該表；且全新部署本就沒有舊單，count=0 直接跳過。
+    bind = op.get_bind()
+    pending = bind.execute(sa.text(
+        "SELECT COUNT(*) FROM expenses "
+        "WHERE period_id IS NULL AND business_date IS NOT NULL"
+    )).scalar()
+    if not pending:
+        return
+
     from app.periods.service import backfill_periods
     from app.extensions import db
     backfill_periods()
