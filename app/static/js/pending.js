@@ -114,18 +114,25 @@ function cardFor(e, tree, report) {
   const errEl = card.querySelector('[data-f="err"]');
   const setErr = (t) => { errEl.textContent = t || ''; };
 
+  // 已成功存到後端的分類/備註；submit 只補送「還沒存成功或又改過」的欄位，
+  // 避免與即時儲存重複送出 → 歷程重複記錄同一筆修改。inflight 追蹤即時儲存的 promise。
+  let savedCat = e.category_id;
+  let savedNote = e.note || '';
+  let inflight = Promise.resolve();
+
   const catSelect = card.querySelector('[data-f="category"]');
   catSelect.innerHTML = categoryOptionsHtml(tree, e.category_id);
-  catSelect.addEventListener('change', async () => {
+  catSelect.addEventListener('change', () => {
     setErr('');
     const categoryId = catSelect.value === '' ? null : Number(catSelect.value);
     // 即時修正、不阻塞送出；失敗要出聲，否則使用者以為已存
-    try {
-      const { status } = await patchExpense(e.id, { category_id: categoryId });
-      if (status !== 200) setErr('分類儲存失敗，送出前會再試一次');
-    } catch {
-      setErr('分類儲存失敗，送出前會再試一次');
-    }
+    inflight = (async () => {
+      try {
+        const { status } = await patchExpense(e.id, { category_id: categoryId });
+        if (status === 200) savedCat = categoryId;
+        else setErr('分類儲存失敗，送出前會再試一次');
+      } catch { setErr('分類儲存失敗，送出前會再試一次'); }
+    })();
   });
 
   const amtInput = card.querySelector('[data-f="amount"]');
@@ -135,14 +142,15 @@ function cardFor(e, tree, report) {
   });
 
   const noteInput = card.querySelector('[data-f="note"]');
-  noteInput.addEventListener('change', async () => {
+  noteInput.addEventListener('change', () => {
     setErr('');
-    try {
-      const { status } = await patchExpense(e.id, { note: noteInput.value });
-      if (status !== 200) setErr('備註儲存失敗，送出前會再試一次');
-    } catch {
-      setErr('備註儲存失敗，送出前會再試一次');
-    }
+    inflight = (async () => {
+      try {
+        const { status } = await patchExpense(e.id, { note: noteInput.value });
+        if (status === 200) savedNote = noteInput.value;
+        else setErr('備註儲存失敗，送出前會再試一次');
+      } catch { setErr('備註儲存失敗，送出前會再試一次'); }
+    })();
   });
 
   card.querySelector('[data-act="submit"]').addEventListener('click', async () => {
@@ -150,10 +158,12 @@ function cardFor(e, tree, report) {
     const summary = card.querySelector('[data-f="summary"]').value;
     const parsed = parseAmountInput(card.querySelector('[data-f="amount"]').value);
     if (!parsed.valid) { setErr('金額格式不正確，請重新輸入'); return; }
-    const categoryId = catSelect.value === '' ? null : Number(catSelect.value);
-    const patch = {
-      summary, amount: parsed.value, category_id: categoryId, note: noteInput.value,
-    };
+    await inflight;   // 先等即時儲存完成，savedCat/savedNote 才是最新
+    const curCat = catSelect.value === '' ? null : Number(catSelect.value);
+    // summary/amount 無即時儲存故一律送；分類/備註只在尚未存成功或又改過時補送（免重複記錄）
+    const patch = { summary, amount: parsed.value };
+    if (curCat !== savedCat) patch.category_id = curCat;
+    if (noteInput.value !== savedNote) patch.note = noteInput.value;
     await patchExpense(e.id, patch);
     const { status } = await submitExpense(e.id);
     if (status === 200) {
