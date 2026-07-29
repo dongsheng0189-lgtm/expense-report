@@ -10,7 +10,7 @@ device_bp = Blueprint("device", __name__, url_prefix="/api/v1")
 
 UID_COOKIE_NAME = "device_uid"
 UID_COOKIE_MAX_AGE = 60 * 60 * 24 * 365 * 10  # 10 年
-PENDING_DEVICE_TTL_MINUTES = 30
+PENDING_DEVICE_TTL_MINUTES = 10  # 待核准裝置逾此分鐘仍未核准 → 自動刪除（清出列表）
 
 
 def _get_cookie_uid():

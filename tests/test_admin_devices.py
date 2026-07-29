@@ -31,6 +31,24 @@ def _base(app):
                 "pend_a": pend_a.id, "pend_b": pend_b.id}
 
 
+def test_list_devices_purges_stale_pending(app):
+    # 載入裝置列表時，順手清掉超過 10 分鐘仍未核准的待核准裝置（不出現在列表、且從 DB 刪除）
+    from datetime import datetime, timezone, timedelta
+    ids = _base(app)
+    with app.app_context():
+        stale = Device(client_uid="staleP", store_id=ids["a"], is_approved=False)
+        stale.created_at = datetime.now(timezone.utc) - timedelta(minutes=11)
+        db.session.add(stale)
+        db.session.commit()
+    c = _login_as(app, ids["sa"], uid="devSA")
+    r = c.get("/admin/devices")
+    uids = {d["client_uid"] for d in r.get_json()["devices"]}
+    assert "staleP" not in uids
+    assert "pendA" in uids  # 新近的待核准仍在
+    with app.app_context():
+        assert Device.query.filter_by(client_uid="staleP").first() is None
+
+
 def test_manager_lists_only_own_store_devices(app):
     ids = _base(app)
     c = _login_as(app, ids["mgr"])

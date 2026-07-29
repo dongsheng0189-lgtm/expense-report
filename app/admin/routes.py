@@ -318,6 +318,12 @@ def _manages_device(actor, device):
 @role_required("manager", "super_admin")
 def list_devices():
     actor = current_user()
+    # 載入列表時順手清掉超過 TTL 仍未核准的待核准裝置（不需背景排程；失敗不影響列表）
+    from app.devices.routes import _cleanup_pending_devices
+    try:
+        _cleanup_pending_devices()
+    except Exception:
+        db.session.rollback()
     store_id_filter = request.args.get("store_id", type=int)
     devices = _visible_device_query(actor, store_id_filter).order_by(
         Device.created_at.desc()

@@ -63,6 +63,21 @@ def test_cleanup_removes_stale_pending(app):
         assert {d.client_uid for d in Device.query.all()} == {"fresh", "appr"}
 
 
+def test_cleanup_ttl_is_ten_minutes(app):
+    # 待核准裝置逾時門檻＝10 分鐘：11 分鐘前的清掉、9 分鐘前的保留
+    with app.app_context():
+        db.create_all()
+        stale = Device(client_uid="stale11", is_approved=False)
+        stale.created_at = datetime.now(timezone.utc) - timedelta(minutes=11)
+        recent = Device(client_uid="recent9", is_approved=False)
+        recent.created_at = datetime.now(timezone.utc) - timedelta(minutes=9)
+        db.session.add_all([stale, recent])
+        db.session.commit()
+        removed = _cleanup_pending_devices()
+        assert removed == 1
+        assert {d.client_uid for d in Device.query.all()} == {"recent9"}
+
+
 def test_register_non_string_client_uid_does_not_500(app, client):
     with app.app_context():
         db.create_all()
