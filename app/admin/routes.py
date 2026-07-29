@@ -477,7 +477,9 @@ def security_overview():
         "acknowledged": e.acknowledged_at is not None,
     } for e in evs]
     unack = SecurityEvent.query.filter(SecurityEvent.acknowledged_at.is_(None)).count()
-    return jsonify(status="ok", active_locks=active, events=events, unack_count=unack)
+    # 版本號只走這支已認證的 super_admin API（啟動時已算好存 config）
+    return jsonify(status="ok", active_locks=active, events=events, unack_count=unack,
+                   version=current_app.config.get("APP_VERSION", "----"))
 
 
 @admin_bp.post("/security/ack")

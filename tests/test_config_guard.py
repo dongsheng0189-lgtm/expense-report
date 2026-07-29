@@ -5,21 +5,26 @@ from app.config import Config, TestConfig
 
 
 class ProdInsecureConfig:
-    """production env, but SECRET_KEY left at the insecure default."""
+    """production env, but SECRET_KEY left at the insecure default.
+
+    DB/儲存皆設為合法值，隔離出「只有 SECRET_KEY 不對」這一項。
+    """
 
     APP_ENV = "production"
     SECRET_KEY = "dev-insecure-key"
-    SQLALCHEMY_DATABASE_URI = "sqlite:///:memory:"
+    SQLALCHEMY_DATABASE_URI = "postgresql://u:pw@db/expense"
     SQLALCHEMY_TRACK_MODIFICATIONS = False
+    STORAGE_BACKEND = "mock"
 
 
 class ProdSecureConfig:
-    """production env with a real secret configured."""
+    """production env with a real secret + 合法 DB/儲存 configured."""
 
     APP_ENV = "production"
     SECRET_KEY = "a-real-secret"
-    SQLALCHEMY_DATABASE_URI = "sqlite:///:memory:"
+    SQLALCHEMY_DATABASE_URI = "postgresql://u:pw@db/expense"
     SQLALCHEMY_TRACK_MODIFICATIONS = False
+    STORAGE_BACKEND = "mock"
 
 
 def test_create_app_raises_when_production_with_insecure_default_secret_key():

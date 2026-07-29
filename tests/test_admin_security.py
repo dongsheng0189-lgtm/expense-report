@@ -55,6 +55,9 @@ def test_overview_lists_active_locks_events_and_unack(app):
     assert "dev1|1.1.1.1" in keys and "dev2|2.2.2.2" not in keys
     assert body["unack_count"] == 1
     assert len(body["events"]) == 1
+    # 資安頁版本號：只走這支已認證的 super_admin API
+    assert "version" in body
+    assert isinstance(body["version"], str)
 
 
 def test_overview_forbidden_for_non_super_admin(app):

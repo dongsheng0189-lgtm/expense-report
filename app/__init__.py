@@ -5,12 +5,19 @@ def create_app(config_object=None):
     app = Flask(__name__)
     app.config.from_object(config_object or "app.config.Config")
 
-    if not app.testing and app.config.get("APP_ENV") == "production" \
-            and app.config.get("SECRET_KEY") in (None, "", "dev-insecure-key"):
-        raise RuntimeError(
-            "SECRET_KEY must be set to a secure value when APP_ENV=production; "
-            "refusing to start with the insecure default."
-        )
+    if not app.testing and app.config.get("APP_ENV") == "production":
+        from app.preflight import check_production_config
+        problems = check_production_config(app.config)
+        for p in problems:
+            app.logger.error("[preflight] production 設定問題：%s", p)
+        if problems:
+            raise RuntimeError(
+                "production 環境設定不完整，拒絕啟動：" + "；".join(problems)
+            )
+
+    # 啟動時算一次應用程式版本號（避免每次 request 讀檔）
+    from app.version import get_app_version
+    app.config["APP_VERSION"] = get_app_version()
 
     from app.extensions import db, migrate, limiter
     db.init_app(app)

@@ -70,7 +70,8 @@ export async function renderSecurity(container, ctx = {}) {
         <button class="wk-btn wk-btn-secondary wk-btn-sm" id="sec-push-toggle" type="button" disabled>—</button>
       </div>
       <div class="wk-empty" id="sec-push-hint">檢查中…</div>
-    </div>`;
+    </div>
+    <div class="wk-empty" style="margin-top:12px;text-align:center;color:#9aa0a6;font-size:12px">系統版本 · ${escapeHtml(data.version || '----')}</div>`;
 
   container.querySelector('#sec-ack')?.addEventListener('click', async () => {
     await api.securityAck();
