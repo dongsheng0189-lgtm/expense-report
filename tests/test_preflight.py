@@ -33,6 +33,16 @@ def test_empty_db_is_flagged():
     assert check_production_config(_cfg(SQLALCHEMY_DATABASE_URI="")) != []
 
 
+def test_postgres_scheme_without_ql_is_flagged():
+    # SQLAlchemy 2.0 不吃 postgres://（要 postgresql://）——常見 Zeabur 給的字串陷阱
+    probs = check_production_config(_cfg(SQLALCHEMY_DATABASE_URI="postgres://u:pw@db/x"))
+    assert any("postgresql" in p for p in probs)
+
+
+def test_postgresql_scheme_is_ok():
+    assert check_production_config(_cfg(SQLALCHEMY_DATABASE_URI="postgresql://u:pw@db/x")) == []
+
+
 def test_insecure_secret_key_is_flagged():
     probs = check_production_config(_cfg(SECRET_KEY="dev-insecure-key"))
     assert any("SECRET_KEY" in p for p in probs)

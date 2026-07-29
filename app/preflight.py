@@ -37,6 +37,11 @@ def check_production_config(config):
             "DATABASE_URL 未設定或指向暫時性 SQLite；prod 需持久化 PostgreSQL"
             "（否則容器重啟資料即清空）"
         )
+    elif uri.startswith("postgres://"):
+        # SQLAlchemy 2.0 只認 postgresql://；postgres:// 會連線失敗。不印出 uri（含密碼）。
+        problems.append(
+            "DATABASE_URL 用了 postgres:// scheme；SQLAlchemy 2.0 需改成 postgresql://"
+        )
 
     # 儲存：STORAGE_BACKEND=r2 時各 R2_* 必填（只判有無、不印值）
     if config.get("STORAGE_BACKEND") == "r2":
