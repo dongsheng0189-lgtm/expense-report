@@ -3,7 +3,9 @@ body {
   font-family: -apple-system, 'PingFang TC', 'Segoe UI', sans-serif;
   background: #000; color: #fff;
   min-height: 100vh;      /* fallback */
-  min-height: 100dvh;     /* 動態視窗高：含手機網址列變化 */
+  min-height: 100svh;     /* small viewport height：最小可視高（網址列顯示時），永遠 ≤ 實際可視區。
+                             用 svh 而非 dvh：dvh 在 JS 重載後可能量到「網址列隱藏」的較大值，
+                             使計算機比可視區高、底部按鍵被裁（登出重載後 0 只剩一半的成因）。 */
   display: flex; justify-content: center;
   overflow: hidden;       /* 計算機固定一屏、不整頁捲動；modal/後台為 fixed 全屏層不受影響 */
   user-select: none; -webkit-user-select: none;
@@ -13,7 +15,7 @@ body {
 #calc-app {
   width: 100%; max-width: 420px;
   min-height: 100vh;      /* fallback */
-  min-height: 100dvh;
+  min-height: 100svh;     /* 同 body：最小可視高，避免重載後底部按鍵被裁 */
   display: flex; flex-direction: column;
   padding: 12px;
   padding-top: calc(12px + env(safe-area-inset-top));
