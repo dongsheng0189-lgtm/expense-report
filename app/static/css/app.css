@@ -1,11 +1,32 @@
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 body {
   font-family: -apple-system, 'PingFang TC', 'Segoe UI', sans-serif;
-  background: #000; color: #fff; min-height: 100vh;
-  display: flex; align-items: flex-end; justify-content: center;
+  background: #000; color: #fff;
+  min-height: 100vh;      /* fallback */
+  min-height: 100dvh;     /* 動態視窗高：含手機網址列變化 */
+  display: flex; justify-content: center;
+  overflow: hidden;       /* 計算機固定一屏、不整頁捲動；modal/後台為 fixed 全屏層不受影響 */
   user-select: none; -webkit-user-select: none;
 }
-#calc-app { width: 100%; max-width: 420px; padding: 12px; }
+/* 計算機外殼：撐滿一屏的直向 flex，tabs/display 在上、keys 由 margin-top:auto 貼底，
+   中間空間由 display 區吸收；含 safe-area padding 避免瀏海/home indicator 遮擋。 */
+#calc-app {
+  width: 100%; max-width: 420px;
+  min-height: 100vh;      /* fallback */
+  min-height: 100dvh;
+  display: flex; flex-direction: column;
+  padding: 12px;
+  padding-top: calc(12px + env(safe-area-inset-top));
+  padding-right: calc(12px + env(safe-area-inset-right));
+  padding-bottom: calc(12px + env(safe-area-inset-bottom));
+  padding-left: calc(12px + env(safe-area-inset-left));
+}
+/* 顯示區吸收上方剩餘空間，數字靠下（貼近按鍵，仿 iOS）；:not([hidden]) 避免 ID 規則
+   蓋掉 [hidden]{display:none}，切到匯率分頁時 calc-display 仍能正常隱藏。 */
+#calc-display:not([hidden]) { flex: 1 1 auto; display: flex; flex-direction: column; justify-content: flex-end; }
+#fx-panel:not([hidden]) { flex: 1 1 auto; display: flex; flex-direction: column; }
+/* 按鍵列貼底（顯示區被隱藏時亦生效），確保所有按鈕落在畫面內 */
+.keys { margin-top: auto; }
 .tabs { display: flex; gap: 8px; margin-bottom: 8px; }
 .tab {
   flex: 1; padding: 10px; border: none; border-radius: 10px;
@@ -59,11 +80,14 @@ body {
 /* ---- 短閒置鎖全屏 PIN 畫面（比照 .modal-box，見 reauth_lock.js）---- */
 .reauth-box { background: #1c1c1e; color: #fff; border-radius: 16px; padding: 24px; width: 360px; max-width: 95vw; }
 .reauth-title { font-size: 1.2rem; margin-bottom: 16px; font-weight: 600; text-align: center; }
+/* PIN 與解鎖鍵同一列、按鈕靠右（輸入完拇指往右按，較好操作） */
+.reauth-row { display: flex; gap: 10px; align-items: stretch; margin-bottom: 12px; }
 .reauth-input {
-  width: 100%; padding: 12px; margin-bottom: 12px; border-radius: 10px;
+  flex: 1; min-width: 0; padding: 12px; border-radius: 10px;
   border: 1px solid #3a3a3c; background: #2c2c2e; color: #fff; font-size: 1rem;
   text-align: center; letter-spacing: .3em;
 }
+.reauth-row .reauth-go { flex: none; height: 44px; padding: 0 20px; font-size: 15px; white-space: nowrap; }
 .reauth-msg { text-align: center; font-size: .9rem; min-height: 1.2em; margin-bottom: 10px; color: #ff6b6b; }
 
 /* ---- 暫存區（寬版 modal + 可橫捲表格）---- */
@@ -1116,6 +1140,9 @@ tr[data-status="rejected"] .wk-status { background: var(--wk-bad-soft); color: v
 /* 重用桌面 .wk-table 在手機殼內改「單欄卡片」呈現（每列一張卡、欄位加 data-label 標籤、
    操作鈕換行），不再需要往右橫捲。桌面版 .wk-table（不在 .mb-admin-embed 內）完全不受影響。 */
 .mb-admin-embed .table-wrap{ overflow-x:visible; }
+/* 例外：月報表交叉表（.wk-xt，min-width:640px、首欄 sticky）在手機殼內仍需橫捲看各店欄位，
+   不走上面清單表的卡片化（.wk-table）。specificity 高於上一行故勝出，只命中交叉表。 */
+.mb-admin-embed .table-wrap:has(.wk-xt){ overflow-x:auto; -webkit-overflow-scrolling:touch; }
 .mb-admin-embed .wk-card:has(.wk-table){ border:0; background:none; box-shadow:none; padding:0; } /* 攤平外層卡，只留每列卡 */
 .mb-admin-embed .wk-table{ min-width:0; width:100%; border-collapse:collapse; }
 .mb-admin-embed .wk-table thead{ display:none; }                       /* 隱藏表頭，改用每格標籤 */

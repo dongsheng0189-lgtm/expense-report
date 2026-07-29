@@ -22,10 +22,12 @@ export function showReauthLock() {
   ov.innerHTML = `
     <div class="reauth-box">
       <div class="reauth-title">請重新輸入 PIN 解鎖</div>
-      <input id="reauth-pin" type="password" inputmode="numeric" maxlength="6"
-             autocomplete="off" class="reauth-input" />
+      <div class="reauth-row">
+        <input id="reauth-pin" type="password" inputmode="numeric" maxlength="6"
+               autocomplete="off" class="reauth-input" />
+        <button id="reauth-go" type="button" class="wk-btn wk-btn-primary reauth-go">解鎖</button>
+      </div>
       <div id="reauth-msg" class="reauth-msg"></div>
-      <button id="reauth-go" type="button" class="wk-btn wk-btn-primary">解鎖</button>
     </div>`;
   document.body.appendChild(ov);
   const input = ov.querySelector('#reauth-pin');
