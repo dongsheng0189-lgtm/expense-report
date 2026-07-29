@@ -10,6 +10,11 @@ from app.models.device import Device
 
 class _Cfg(TestConfig):
     REAUTH_LOCK_SECONDS = 300
+    REAUTH_LOCK_ENABLED = True   # 功能預設關；此測試組明確開啟以驗證「開啟時」行為
+
+
+class _CfgReauthOff(TestConfig):
+    REAUTH_LOCK_SECONDS = 300    # 不設 REAUTH_LOCK_ENABLED → 繼承預設「關」
 
 
 @pytest.fixture
@@ -55,9 +60,33 @@ def test_active_within_threshold_ok(app):
 
 
 def test_long_idle_full_logout(app):
-    c = _client(app, app._ids["sa"], last_offset=2000)  # >1800 完全登出
+    # 閒置 >900s（15 分）→ 完全登出。用 1000s（<1800）以釘住「已改為 15 分」而非舊的 30 分。
+    c = _client(app, app._ids["sa"], last_offset=1000)
     r = c.get("/admin/users")
     assert r.status_code == 401 and r.get_json()["status"] == "session_expired"
+
+
+def test_reauth_disabled_by_default_no_lock():
+    # 重驗鎖預設關閉：閒置 6 分（>300 門檻）也不要求重輸 PIN、不清 session（滑動續期）。
+    app = create_app(_CfgReauthOff)
+    with app.app_context():
+        db.create_all()
+        st = Store(name="A", code="A"); db.session.add(st); db.session.commit()
+        import numpy as np
+        sa = User(name="s", role="super_admin"); sa.set_password("111111")
+        sa.face_encoding = np.zeros(128).tobytes()
+        db.session.add(sa)
+        db.session.add(Device(client_uid="dev", is_approved=True))
+        db.session.commit()
+        said = sa.id
+    c = app.test_client(); c.set_cookie("device_uid", "dev")
+    with c.session_transaction() as s:
+        s["user_id"] = said
+        s["_last_request_at"] = int(time.time()) - 360
+    r = c.get("/admin/users")
+    assert not (r.status_code == 401 and r.get_json().get("status") == "reauth_required")
+    with c.session_transaction() as s:
+        assert s.get("user_id") == said
 
 
 def test_reverify_ok_unlocks(app):

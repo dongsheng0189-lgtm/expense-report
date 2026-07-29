@@ -67,6 +67,13 @@ class Config:
 
     # 重驗鎖：閒置超過此秒數即需重驗 PIN（<閒置完全登出 1800）。
     REAUTH_LOCK_SECONDS = int(os.environ.get("REAUTH_LOCK_SECONDS", "300"))
+    # 重驗鎖總開關：預設「關」（使用者 2026-07-29 要求先關閉此功能，程式碼保留）。
+    # 要重新啟用：設環境變數 REAUTH_LOCK_ENABLED=true（或把預設改回 true）。
+    # 關閉時只影響「閒置後重輸 PIN」；閒置 1800s 完全登出仍照常。相關程式：
+    # app/auth/gates.py:_idle_gate、app/auth/routes.py:/auth/reverify、前端 reauth_lock.js（皆保留）。
+    REAUTH_LOCK_ENABLED = os.environ.get("REAUTH_LOCK_ENABLED", "false").lower() in ("1", "true", "yes")
+    # 閒置完全登出門檻（秒）：預設 15 分鐘（使用者 2026-07-29 由 30 分改為 15 分）。
+    IDLE_MAX_SECONDS = int(os.environ.get("IDLE_MAX_SECONDS", str(15 * 60)))
 
     # 地點閘（IP 白名單）：預設關；prod 設 true 才啟用。
     LOCATION_GATE_ENABLED = os.environ.get("LOCATION_GATE_ENABLED", "false").lower() == "true"

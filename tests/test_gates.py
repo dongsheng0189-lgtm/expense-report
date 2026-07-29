@@ -2,7 +2,7 @@ import time
 from app.extensions import db
 from app.models.user import User
 from app.models.device import Device
-from app.auth.gates import is_seed_mode, IDLE_MAX_SECONDS
+from app.auth.gates import is_seed_mode
 
 
 def _mk_super_admin_with_face():
@@ -45,8 +45,9 @@ def test_seed_mode_true_when_admin_has_no_face(app):
         assert is_seed_mode() is True
 
 
-def test_idle_max_is_30_minutes():
-    assert IDLE_MAX_SECONDS == 1800
+def test_idle_max_default_is_15_minutes():
+    from app.config import Config
+    assert Config.IDLE_MAX_SECONDS == 15 * 60
 
 
 def test_revoking_last_approved_device_reenters_seed_mode(app):

@@ -10,8 +10,6 @@ from app.auth.decorators import current_user
 from app.security.edge import get_real_client_ip
 from app.security.location import location_ok_for
 
-IDLE_MAX_SECONDS = 30 * 60
-
 _SAFE_METHODS = ("GET", "HEAD", "OPTIONS")
 
 
@@ -85,13 +83,14 @@ def register_gates(app):
             return None
         now = int(time.time())
         last = session.get("_last_request_at")
-        if last is not None and now - last > IDLE_MAX_SECONDS:
+        if last is not None and now - last > current_app.config.get("IDLE_MAX_SECONDS", 15 * 60):
             session.clear()
             return jsonify(status="session_expired"), 401
         if path == "/auth/reverify":
             return None  # 解鎖端點：不在此滑動/不鎖，交給 view（成功才刷新）
+        # 重驗鎖（閒置後重輸 PIN）預設關閉：只有 REAUTH_LOCK_ENABLED 才觸發，否則直接滑動續期。
         lock_secs = current_app.config.get("REAUTH_LOCK_SECONDS", 300)
-        if last is not None and now - last > lock_secs:
+        if current_app.config.get("REAUTH_LOCK_ENABLED") and last is not None and now - last > lock_secs:
             return jsonify(status="reauth_required"), 401  # 鎖定：不清 session、不滑動
         session["_last_request_at"] = now  # 滑動續期
         return None
