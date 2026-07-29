@@ -16,6 +16,7 @@ from app.push import webpush as push
 from app.auth.decorators import current_user, role_required
 from app.security.edge import get_real_client_ip
 from app.face.engine import encode_face_async
+from app.expenses.logic import iso_utc
 
 admin_bp = Blueprint("admin", __name__, url_prefix="/admin")
 
@@ -351,7 +352,8 @@ def list_devices():
     return jsonify(status="ok", devices=[
         {"id": d.id, "client_uid": d.client_uid, "device_name": d.device_name,
          "store_id": d.store_id, "bound_user_id": d.bound_user_id,
-         "is_approved": d.is_approved, "is_revoked": d.is_revoked}
+         "is_approved": d.is_approved, "is_revoked": d.is_revoked,
+         "created_at": iso_utc(d.created_at), "last_seen_at": iso_utc(d.last_seen_at)}
         for d in devices
     ])
 

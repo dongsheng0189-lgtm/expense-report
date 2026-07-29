@@ -1,6 +1,7 @@
 import {
   isValidPin, deviceStatusLabel, sortPendingFirst, roleLabel, escapeHtml,
 } from './admin_util.js';
+import { formatDateTimeTW } from './audit_util.js';
 
 export function renderDevices(container, ctx) {
   const { identity, storeId, stores, api } = ctx;
@@ -50,6 +51,7 @@ export function renderDevices(container, ctx) {
           <td data-label="UID">…${escapeHtml(tail)}</td>
           <td data-label="店">${escapeHtml(String(storeCode))}</td>
           <td data-label="綁定">${escapeHtml(bound)}</td>
+          <td data-label="註冊時間">${escapeHtml(formatDateTimeTW(d.created_at))}</td>
           <td data-label="狀態"><span class="wk-badge ${cls}">${label}</span></td>
           <td class="wk-rowbtns">${actions}</td>
         </tr>`;
@@ -58,8 +60,8 @@ export function renderDevices(container, ctx) {
     listEl.innerHTML = `
       <div class="wk-card"><div class="table-wrap">
         <table class="wk-table">
-          <thead><tr><th>裝置</th><th>UID</th><th>店</th><th>綁定</th><th>狀態</th><th>操作</th></tr></thead>
-          <tbody>${rows || '<tr><td colspan="6">尚無裝置</td></tr>'}</tbody>
+          <thead><tr><th>裝置</th><th>UID</th><th>店</th><th>綁定</th><th>註冊時間</th><th>狀態</th><th>操作</th></tr></thead>
+          <tbody>${rows || '<tr><td colspan="7">尚無裝置</td></tr>'}</tbody>
         </table>
       </div></div>
       <div id="dev-approve-panel"></div>`;
