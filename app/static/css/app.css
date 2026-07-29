@@ -8,10 +8,12 @@ body {
 }
 /* 計算機外殼：撐滿一屏的直向 flex，tabs/display 在上、keys 由 margin-top:auto 貼底，
    中間空間由 display 區吸收；含 safe-area padding 避免瀏海/home indicator 遮擋。 */
-/* 計算機釘死在實際視窗：position:fixed + inset:0 → 下緣錨定視窗底，高度永遠等於當下可視
-   視窗，不依賴 vh/dvh/svh 單位量測。修 standalone PWA 登入互動後量測失準、底部按鍵被裁。 */
+/* 計算機釘在視窗頂端，高度由 JS 依 visualViewport（真實可視高）鎖定（見 main.js lockCalcHeight）。
+   height:100dvh 只是 JS 尚未執行前的 fallback。standalone PWA 登入(鍵盤)互動後，vh/dvh/svh 與
+   fixed 的 layout viewport 會量到比實際可視區大的值→底部按鍵被裁；visualViewport.height 才準。 */
 #calc-app {
-  position: fixed; inset: 0;
+  position: fixed; top: 0; left: 0; right: 0;
+  height: 100dvh;
   width: 100%; max-width: 420px; margin-inline: auto;
   display: flex; flex-direction: column;
   padding: calc(12px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left));

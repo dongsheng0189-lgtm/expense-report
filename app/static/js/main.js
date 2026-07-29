@@ -12,6 +12,24 @@ import { setE2ESample } from './camera.js';
 
 const cfg = JSON.parse(document.getElementById('app-config').textContent);
 
+// 計算機高度以 visualViewport（真實可視高）鎖定：standalone PWA 在登入(鍵盤)互動後，CSS 視窗
+// 單位(vh/dvh/svh)與 fixed 的 layout viewport 會量到比實際可視區大的值，使底部按鍵被裁。
+// visualViewport.height 反映當下真正看得見的高度，用它覆寫 #calc-app 高度即可避免裁切。
+function lockCalcHeight() {
+  const el = document.getElementById('calc-app');
+  if (!el) return;
+  const vv = window.visualViewport;
+  el.style.height = (vv ? vv.height : window.innerHeight) + 'px';
+}
+lockCalcHeight();
+if (window.visualViewport) {
+  window.visualViewport.addEventListener('resize', lockCalcHeight);
+  window.visualViewport.addEventListener('scroll', lockCalcHeight);
+}
+window.addEventListener('resize', lockCalcHeight);
+window.addEventListener('orientationchange', lockCalcHeight);
+window.addEventListener('pageshow', lockCalcHeight);
+
 // 開發專用：E2E 模式載入樣本收據，讓拍單不需相機即可測 UI 流程。
 if (cfg.e2e) {
   fetch('/dev/sample-receipt')
