@@ -176,29 +176,10 @@ document.querySelector('.keys').addEventListener('click', async (e) => {
 
 window.__openAuth = openAuth;
 
-// 若伺服器判定本 session 已登入 → 暗號直接回登入後畫面（不需重打密碼）
-// （由 Task 11：登入後畫面）。這裡僅在暗號觸發時判斷，故保留 identity 供 openAuth 分流。
-if (cfg.identity) {
-  const orig = window.__openAuth;
-  window.__openAuth = function (seedMode) {
-    if (cfg.identity) {
-      if (cfg.identity.role === 'accountant') {
-        showReconcilePanel(cfg.identity);
-      } else if (cfg.identity.role === 'super_admin') {
-        if (window.matchMedia('(pointer: coarse)').matches) showSuperApp(cfg.identity);
-        else showAdminPanel(cfg.identity);
-      } else if (cfg.identity.role === 'manager') {
-        showManagerApp(cfg.identity);
-      } else if (cfg.identity.role === 'employee') {
-        showEmployeeApp(cfg.identity);
-      } else {
-        showAppView(cfg.identity);
-      }
-      return;
-    }
-    orig(seedMode);
-  };
-}
+// 暗號一律開登入視窗、要求重新認證（PIN＋臉），不因 cfg.identity 已登入就跳過。
+// 理由（安全）：登出若沒真的生效（logout POST 失敗、或 SW 回了快取的舊 / 頁面，
+// 尤其 worker 被砍/離線時），舊 identity 會殘留；若跳過認證就會直接進舊帳號＝登出無效。
+// 一律重新認證則不論 session/快取狀態，進帳號都需 PIN＋臉，安全一致。
 
 initFx();
 renderCalc();
