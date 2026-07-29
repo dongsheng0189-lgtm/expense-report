@@ -229,6 +229,12 @@ def discard(eid):
                 storage.delete(k)
             except Exception:
                 pass
+    # 先刪子表再刪本單：ocr_log/audit_log 以 FK 指向 expenses 且無 ON DELETE CASCADE，
+    # Postgres 會強制 FK 擋刪（SQLite 預設不強制故本機/測試測不出）。
+    from app.models.ocr_log import OcrLog
+    from app.models.audit_log import AuditLog
+    OcrLog.query.filter_by(expense_id=e.id).delete()
+    AuditLog.query.filter_by(expense_id=e.id).delete()
     db.session.delete(e); db.session.commit()
     return jsonify(status="ok")
 
