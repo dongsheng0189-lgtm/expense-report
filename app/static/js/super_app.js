@@ -16,7 +16,7 @@ import { renderSecurity } from './admin_security.js';
 
 const root = () => document.getElementById('modal-root');
 // 分頁順序對齊原型（稽核 首、月結 預設選中）
-const TABS = ['audit', 'month', 'stores', 'accounts', 'devices', 'logs', 'security', 'mypw'];
+const TABS = ['audit', 'month', 'stores', 'accounts', 'devices', 'security', 'logs', 'mypw'];
 const LABELS = {
   audit: '稽核', month: '月結', stores: '店別', accounts: '帳號', devices: '裝置',
   logs: '操作記錄', security: '資安', mypw: '我的密碼',

@@ -35,8 +35,8 @@ export async function showAdminPanel(identity) {
     ...(isSuper ? [{ key: 'closing', label: '月結設定', ro: true }] : []),
     { key: 'accounts', label: '帳號' },
     { key: 'devices', label: '裝置' },
-    { key: 'logs', label: '操作記錄' },
     ...(isSuper ? [{ key: 'security', label: '資安' }] : []),
+    { key: 'logs', label: '操作記錄' },
     { key: 'mypw', label: '我的密碼' },
   ];
 
