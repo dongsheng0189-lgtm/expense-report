@@ -1,3 +1,5 @@
+from datetime import datetime, timezone, timedelta
+from sqlalchemy import func
 from app.extensions import db
 from app.models import Expense, Handover
 from app.expenses.logic import iso_utc
@@ -56,3 +58,50 @@ def compute_summary(store_id, before_id=None):
         open_block = {"subtotal": s, "count": c}
         day_total += s
     return {"intervals": intervals, "open": open_block, "day_total": day_total}
+
+
+_TW = timezone(timedelta(hours=8))
+
+
+def _tw_date(dt):
+    """UTC（SQLite 讀回可能 naive）→台灣日期。"""
+    if dt is None:
+        return None
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(_TW).date()
+
+
+def _first_interval_label(store_id, first_close):
+    """首個區間（史上第一次結班之前）label：該區間最早已打勾單的 business_date；
+    無單則 fallback 用結班當天台灣日期。區間＝所有 closed_at <= first_close 的 handover。"""
+    hids = [h.id for h in
+            Handover.query.filter(Handover.store_id == store_id,
+                                  Handover.closed_at <= first_close.closed_at).all()]
+    d = None
+    if hids:
+        d = (db.session.query(func.min(Expense.business_date))
+             .filter(Expense.store_id == store_id,
+                     Expense.handover_id.in_(hids),
+                     Expense.status.in_(Expense.CHECKED_STATUSES),
+                     Expense.audited_at.isnot(None)).scalar())
+    return d or _tw_date(first_close.closed_at)
+
+
+def list_business_days(store_id):
+    """營業日班次區間清單（新到舊）。每項 {"date","before_id"}；before_id=None＝current。
+    以 type='day' handover 切區間，label＝上一次結班的台灣日期。"""
+    closes = (Handover.query
+              .filter_by(store_id=store_id, type="day")
+              .order_by(Handover.closed_at.asc(), Handover.id.asc()).all())
+    out = []
+    prev = None
+    for h in closes:
+        label = _first_interval_label(store_id, h) if prev is None else _tw_date(prev.closed_at)
+        if label is not None:
+            out.append({"date": label.isoformat(), "before_id": h.id})
+        prev = h
+    cur_label = _tw_date(prev.closed_at) if prev is not None else _tw_date(datetime.now(timezone.utc))
+    out.append({"date": cur_label.isoformat(), "before_id": None})
+    out.sort(key=lambda x: x["date"], reverse=True)
+    return out
