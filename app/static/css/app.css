@@ -1148,6 +1148,8 @@ tr[data-status="rejected"] .wk-status { background: var(--wk-bad-soft); color: v
 .mb-admin-embed .wk-xt{ table-layout:fixed; }
 .mb-admin-embed .wk-xt th:first-child,
 .mb-admin-embed .wk-xt td:first-child{ width:92px; min-width:92px; white-space:normal; word-break:break-word; }
+/* 單店月報表只有「科目｜金額」兩欄——手機殼內免橫拉直接看到金額（多店/全部門市仍橫捲各店欄）。 */
+.mb-admin-embed .wk-xt.wk-xt-one{ min-width:0; }
 .mb-admin-embed .wk-card:has(.wk-table){ border:0; background:none; box-shadow:none; padding:0; } /* 攤平外層卡，只留每列卡 */
 .mb-admin-embed .wk-table{ min-width:0; width:100%; border-collapse:collapse; }
 .mb-admin-embed .wk-table thead{ display:none; }                       /* 隱藏表頭，改用每格標籤 */
