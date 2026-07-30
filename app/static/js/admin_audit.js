@@ -42,34 +42,6 @@ function pickStore(id) {
   sel.dispatchEvent(new Event('change'));
 }
 
-function readonlyRowHtml(e, storeCode) {
-  const thumb = e.thumb_url
-    ? `<img src="${e.thumb_url}" loading="lazy" class="wk-rcp-thumb au-thumb" data-zoom="${e.image_url || ''}" alt="收據">`
-    : '<span class="wk-rcp-none">—</span>';
-  const checked = e.status !== 'submitted';
-  const lamp = checked
-    ? '<span class="wk-lamp"><span class="wk-dot wk-dot-g"></span>已稽核</span>'
-    : '<span class="wk-lamp"><span class="wk-dot wk-dot-y"></span>待稽核</span>';
-  const badgeCls = {
-    submitted: 'wk-badge-pending', audited: 'wk-badge-neutral',
-    reconciled: 'wk-badge-open', rejected: 'wk-badge-bad',
-  }[e.status] || 'wk-badge-neutral';
-  const badge = `<span class="wk-badge ${badgeCls}">${escapeHtml(status_label(e.status))}</span>`;
-  const amt = Number(e.amount);
-  const neg = Number.isFinite(amt) && amt < 0;
-  return `<tr>
-    <td><div class="wk-doc-cell wk-audit-doc">${thumb}
-      <div class="wk-doc-meta"><span class="wk-doc-summary">${escapeHtml(e.summary || '')}${e.is_no_receipt ? ' <span class="au-mod">無單據</span>' : ''}</span>
-        <span class="wk-doc-sub">${escapeHtml(e.doc_no || `#${e.id}`)} · ${escapeHtml(e.created_by_name || '')} · ${formatDateTimeTW(e.created_at)}</span>
-        ${e.note ? `<span class="wk-doc-note">備註：${escapeHtml(e.note)}</span>` : ''}
-      </div></div></td>
-    <td><span class="wk-store-tag">${escapeHtml(storeCode)}</span></td>
-    <td><span class="wk-chip">${escapeHtml(e.category_name || '未分類')}</span></td>
-    <td class="num${neg ? ' neg' : ''}">${formatMoney(e.amount)}</td>
-    <td><div class="wk-lamp-cell">${lamp}${badge}</div></td>
-  </tr>`;
-}
-
 async function renderAuditReadonly(container, storeId, stores) {
   const viewableStores = (stores || []).filter((s) => s.viewable !== false);
   const scopeLabel = storeId == null
@@ -100,29 +72,16 @@ async function renderAuditReadonly(container, storeId, stores) {
 
   container.innerHTML = `${toolbar}<div class="wk-page-body"><div class="wk-empty">載入中…</div></div>`;
   const storeCode = scopeLabel;
-  const { data: dd } = await api.auditSummaryDates(storeId);
-  const dates = (dd && dd.dates) || [];
-  const today = dates[0] || '';
-  const { data } = today ? await api.auditByDate(storeId, today) : { data: { shifts: [] } };
-  const shifts = data.shifts || [];
-  const rows = shifts.map((sh) => `
-    <tr class="wk-day-head"><td colspan="5">${escapeHtml(shiftLabel(sh))}　小計 ${formatMoney(sh.subtotal)}（${sh.count} 筆）</td></tr>
-    ${sh.items.map((e) => readonlyRowHtml(e, storeCode)).join('')}`).join('');
-
   const pageBody = container.querySelector('.wk-page-body');
   pageBody.innerHTML = `
     <div class="wk-audit-back-bar">
       <button class="wk-btn wk-btn-secondary" id="au-ro-back" type="button">‹ 返回全部門市</button>
       <span class="wk-filter-label">目前檢視　<span class="wk-store-tag">${escapeHtml(storeCode)}</span></span>
     </div>
-    <div class="wk-card"><div class="table-wrap">
-      <table class="wk-audit-table"><thead><tr>
-        <th>單據</th><th>店別</th><th>分類</th><th class="num-h">金額</th><th>稽核狀態</th>
-      </tr></thead><tbody>${rows || '<tr><td colspan="5" class="wk-empty">目前沒有單據</td></tr>'}</tbody></table>
-    </div></div>`;
+    <div id="au-ro-summary"></div>`;
   pageBody.querySelector('#au-ro-back').addEventListener('click', () => pickStore(null));
-  pageBody.querySelectorAll('.au-thumb').forEach((img) =>
-    img.addEventListener('click', () => openImageLightbox(img.dataset.zoom)));
+  // 經理選定店後＝主管「總表查詢」唯讀體驗（日期選擇器 + 班別分組明細 + 歷程），無交接班/編輯。
+  await renderSummary(pageBody.querySelector('#au-ro-summary'), storeId);
 }
 
 function shiftLabel(sh) {
