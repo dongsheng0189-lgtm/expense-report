@@ -4,6 +4,7 @@ import { escapeHtml } from './admin_util.js';
 import { categoryOptionsHtml, lightLabel, parseAmountInput } from './expenses_util.js';
 import { formatMoney, formatDateTimeTW, renderTrailRows, status_label } from './audit_util.js';
 import { openImageLightbox } from './lightbox.js';
+import { wkConfirm } from './wk_modal.js';
 
 // storeId：super_admin 選定的店；manager 傳 null（後端用本店）
 // stores：全店清單（{id, code, viewable, active}），供經理唯讀 render 的「選店/空狀態快速鍵」用。
@@ -268,11 +269,14 @@ function actionBar(sid, body) {
   bar.innerHTML = `
     <button class="wk-btn wk-btn-primary" id="au-shift" type="button">交班</button>
     <button class="wk-btn wk-btn-primary" id="au-day" type="button">結班</button>
-    <button class="wk-btn wk-btn-secondary" id="au-undo" type="button">取消上一次</button>
     <span class="au-subtotal" id="au-subtotal"></span>
     <span class="pd-row-err" id="au-bar-err"></span>`;
   const barErr = bar.querySelector('#au-bar-err');
   const doClose = async (type) => {
+    const ok = await wkConfirm(type === 'day'
+      ? { title: '確定要結班？', desc: '將結束今日營業班次並歸班。' }
+      : { title: '確定要交班？', desc: '將把本班未歸班的單據歸為此交班。' });
+    if (!ok) return;
     barErr.textContent = '';
     const { status, data } = await api.auditHandover(type, sid);
     barErr.textContent = status === 200
@@ -281,12 +285,6 @@ function actionBar(sid, body) {
   };
   bar.querySelector('#au-shift').addEventListener('click', () => doClose('shift'));
   bar.querySelector('#au-day').addEventListener('click', () => doClose('day'));
-  bar.querySelector('#au-undo').addEventListener('click', async () => {
-    barErr.textContent = '';
-    const { status, data } = await api.auditUndo(sid);
-    barErr.textContent = status === 200 ? `已取消，退回 ${data.reopened} 筆` : '沒有可取消的交班';
-    if (status === 200) refreshSubtotal(body, sid);
-  });
   // action bar 一建立就顯示目前的即時小計（body 稍後由呼叫端 append，
   // fetch 屬非同步、resolve 時 bar 已在 DOM 內）
   refreshSubtotal(body, sid);

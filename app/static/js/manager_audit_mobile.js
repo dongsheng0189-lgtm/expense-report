@@ -7,6 +7,7 @@ import { escapeHtml } from './admin_util.js';
 import { categoryOptionsHtml, lightLabel, parseAmountInput } from './expenses_util.js';
 import { formatMoney, formatDateTimeTW, status_label, renderTrailRows } from './audit_util.js';
 import { openImageLightbox } from './lightbox.js';
+import { wkConfirm } from './wk_modal.js';
 
 const SID = undefined; // 主管鎖本店，後端用本店
 
@@ -184,6 +185,10 @@ async function refreshSubtotal(onSubtotalChange) {
 export function wireActionBar(barEl, { onSubtotalChange } = {}) {
   const err = barEl.querySelector('#mb-ab-err');
   const doClose = async (type) => {
+    const ok = await wkConfirm(type === 'day'
+      ? { title: '確定要結班？', desc: '將結束今日營業班次並歸班。' }
+      : { title: '確定要交班？', desc: '將把本班未歸班的單據歸為此交班。' });
+    if (!ok) return;
     err.textContent = '';
     const { status, data } = await api.auditHandover(type, SID);
     err.textContent = status === 200 ? `已${type === 'day' ? '結班' : '交班'}（${data.count} 筆）` : '沒有可歸班的單據';
@@ -191,11 +196,5 @@ export function wireActionBar(barEl, { onSubtotalChange } = {}) {
   };
   barEl.querySelector('#mb-ab-shift').addEventListener('click', () => doClose('shift'));
   barEl.querySelector('#mb-ab-day').addEventListener('click', () => doClose('day'));
-  barEl.querySelector('#mb-ab-undo').addEventListener('click', async () => {
-    err.textContent = '';
-    const { status, data } = await api.auditUndo(SID);
-    err.textContent = status === 200 ? `已取消，退回 ${data.reopened} 筆` : '沒有可取消的交班';
-    if (status === 200 && onSubtotalChange) refreshSubtotal(onSubtotalChange);
-  });
   if (onSubtotalChange) refreshSubtotal(onSubtotalChange);
 }

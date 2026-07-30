@@ -104,7 +104,6 @@ export function showManagerApp(identity) {
     <div class="mb-ab-btns">
       <button class="mb-ab-btn mb-ab-primary" id="mb-ab-shift" type="button">交班</button>
       <button class="mb-ab-btn mb-ab-primary" id="mb-ab-day" type="button">結班</button>
-      <button class="mb-ab-btn mb-ab-secondary" id="mb-ab-undo" type="button">取消上一次</button>
     </div>
     <span class="mb-ab-err" id="mb-ab-err"></span>`;
 
