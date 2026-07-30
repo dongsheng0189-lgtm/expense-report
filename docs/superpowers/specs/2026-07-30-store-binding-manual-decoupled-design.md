@@ -45,6 +45,12 @@
 - `set_user_role`：**移除改角色時清 store**（店與角色各自獨立）。守門（不可改自己/不可降級最後一位經理）不變。
 - `approve_device`：**移除「裸核准」分支**（無 new_user 且無 bound_user_id → 400 `nothing to approve`）。new_user 的 super_admin 店別自由（不選店/None 允許，有值則驗證）；manager 仍鎖本店。**移除 store_required guard**（店別可為 None）。bind 分支不變（resolved = target.store_id，可為 None）。
 
+### 特性 D — 裝置核准「建新帳號」也要錄臉（補齊鐵律缺口）
+現況：帳號頁建帳號有錄臉（`#acc-cap`/pendingFace/face_image），`create_user` 要求並存臉；但**裝置核准的「建新帳號」（`admin_devices.js` modal + 後端 `approve_device` new_user 路徑）沒有錄臉、也沒存臉** → 這條建出來的帳號無臉，違反「建帳號必錄臉」鐵律。要補齊：
+- **前端 modal（`admin_devices.js`）**：「建新帳號」子表單加**錄臉**按鈕 + 隱藏 `<video>`/`<canvas>`，沿用帳號頁的 `Camera` 兩段式（第一次開相機、第二次拍攝存 pendingFace、擷取後關相機、影像不落地）。modal 關閉時 `cam.stop()`。confirmApprove 的 `new` 模式：無 pendingFace 則擋（「請先錄臉才能建立帳號」），有則帶 `new_user.face_image`。
+- **後端（`approve_device` new_user 路徑）**：比照 `create_user`——`face_image` 有值→`encode_face_async`（None→400 `face_not_found`）；無值且 `REQUIRE_FACE_ON_CREATE`→400 `face_required`；成功則存 `u.face_encoding`。
+- **綁現有使用者/裸核准（已移除）**不需錄臉（只有建新帳號才錄）。
+
 ## 元件邊界
 - `admin_accounts.js`：建帳號表單店別下拉（不選店預設、super 自由/manager 鎖本店 disabled）、createUser 送 store 或 null、storeCell（super 下拉可改 / manager 只讀）。
 - `admin_devices.js`：核准 modal 去裸核准、建新帳號店別同帳號表單、confirmApprove 送 store 或 null。
