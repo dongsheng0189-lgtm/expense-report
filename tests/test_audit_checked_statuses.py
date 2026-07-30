@@ -239,10 +239,19 @@ def test_manual_entry_rejected_by_accountant_still_not_swept(app):
         assert db.session.get(Expense, manual_id).handover_id is None
 
 
-def test_manual_entry_counted_in_by_date_but_never_swept_by_handover(app):
-    """會計自建 manual 單：是門市真實支出，該計入該店該日 by-date 總額；
-    但它沒經過主管打勾/交接班，handover_id 應該永遠維持 NULL —— 不能被之後任何一次
-    handover 交班掃描誤收編（那樣會讓一筆跟這班無關的錢混進某個班別的小計）。"""
+def test_manual_entry_absent_from_manager_summary_and_never_swept_by_handover(app):
+    """會計自建 manual 單：不算主管的班別總表（那是結班批次彙整，manual 單不屬於任何一次
+    結班/交班，跟其他已打勾單一樣走 audited_at IS NOT NULL 過濾，manual 恆無 audited_at）；
+    manual 單仍在會計核銷頁可見，只是不進主管 /audit/by-date。它也沒經過主管打勾/交接班，
+    handover_id 應該永遠維持 NULL —— 不能被之後任何一次 handover 交班掃描誤收編（那樣會讓
+    一筆跟這班無關的錢混進某個班別的小計）。
+
+    這裡刻意先建一次結班，讓 bd 這天真的解析到一個「會納入 handover_id=NULL 已打勾單」的
+    區間（current/open 區間），並讓同店一筆真的 audited 單落在該區間——只斷言 total==0
+    不夠：若該日期本來就對不到任何區間（史上無結班時只有「今天」一個 current 區間），
+    誤刪 `audited_at.isnot(None)` 這道 filter 這測試仍會通過，等於沒鎖住排除 manual 的
+    行為。改成「真的 audited 單出現、manual 不出現」才會在 filter 被誤刪時抓到
+    （manual 混進來會讓 total 從 80 變 580）。"""
     mgr_id, emp_id, acct_id, sid, cat_id = _seed(app)
     bd = date(2026, 7, 8)
 
@@ -258,18 +267,28 @@ def test_manual_entry_counted_in_by_date_but_never_swept_by_handover(app):
         assert m.status == "reconciled"
         assert m.handover_id is None
 
-    mgr = _mgr_client(app, mgr_id)
-    body = mgr.get(f"/audit/by-date?date={bd.isoformat()}").get_json()
-    assert body["total"] == 500.0
-    assert body["count"] == 1
-
-    # 同一家店另有一筆真的被主管打勾的單，主管結班時應該正常被掃到；
-    # manual 單即使跟它同店同天，也不該被一起掃進這個班別。
     with app.app_context():
+        # 結一次班：closed_at 台灣日期＝bd（7/8 10:00 TW）→ current 區間 label＝bd，
+        # 讓 date=bd 真的對到一個會查 handover_id IS NULL 已打勾單的區間。
+        h = Handover(store_id=sid, closed_at=datetime(2026, 7, 8, 2, 0, tzinfo=timezone.utc),
+                     closed_by=mgr_id, type="day")
+        db.session.add(h); db.session.commit()
+        # 同店一筆真的被主管打勾、尚未歸班的單——會落進上面那個 current 區間的 open block，
+        # 之後也是後半段交班要掃到的那筆（同一筆，語意連貫：它先出現在總表，再被結班收編）。
         real = _audited(sid, emp_id, mgr_id, 80, bd)
         db.session.add(real); db.session.commit()
         real_id = real.id
 
+    mgr = _mgr_client(app, mgr_id)
+    body = mgr.get(f"/audit/by-date?date={bd.isoformat()}").get_json()
+    assert body["total"] == 80.0
+    assert body["count"] == 1
+    item_ids = [it["id"] for shift in body["shifts"] for it in shift["items"]]
+    assert real_id in item_ids
+    assert manual_id not in item_ids
+
+    # 交班掃描：只有那筆真的 audited 的單該被掃到；manual 單即使同店同天，也不該被
+    # 一起掃進這個班別。
     r2 = mgr.post("/audit/handover", json={"type": "shift"}).get_json()
     assert r2["status"] == "ok" and r2["count"] == 1, "只有那筆真的 audited 的單該被掃到"
 

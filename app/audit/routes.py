@@ -287,73 +287,45 @@ def open_items():
 @audit_bp.get("/summary-dates")
 @role_required("manager", "super_admin")
 def summary_dates():
-    """總表查詢用：有單據的營業日清單（by business_date，由新到舊，含今日）。"""
-    from app.expenses.logic import compute_business_date
+    """總表日期清單：以結班切的營業日班次區間代表日期（新到舊、去重）。"""
+    from app.audit.service import list_business_days
     store_id, err = _scope_store_id()
     if err:
         return err
-    rows = (db.session.query(Expense.business_date)
-            .filter(Expense.store_id == store_id,
-                    Expense.status.in_(("submitted",) + Expense.CHECKED_STATUSES),
-                    Expense.business_date.isnot(None))
-            .distinct().all())
-    dates = sorted({r[0] for r in rows}, reverse=True)
-    out = [d.isoformat() for d in dates]
-    today = compute_business_date(datetime.now(timezone.utc)).isoformat()
-    if today not in out:
-        out.insert(0, today)
-    return jsonify(status="ok", dates=out)
+    seen, dates = set(), []
+    for d in list_business_days(store_id):
+        if d["date"] not in seen:
+            seen.add(d["date"]); dates.append(d["date"])
+    return jsonify(status="ok", dates=dates)
 
 
 @audit_bp.get("/by-date")
 @role_required("manager", "super_admin")
 def by_date():
-    """總表查詢：某營業日的單據，依班別（handover）分組 + 各班小計 + 當日總額。
-    未歸班（handover_id=None）另成一組「當前未歸班」。"""
+    """總表查詢：date 對應到「那天的結班班次（昨晚到今早整批）」，依班別分組 + 小計 + 總額。
+    班次邊界看結班/交班(handover)、不看 08:00。只納入已打勾（CHECKED_STATUSES + audited_at）。"""
     from datetime import date as _date
+    from app.audit.service import day_shifts
     store_id, err = _scope_store_id()
     if err:
         return err
+    date_str = request.args.get("date", "")
     try:
-        d = _date.fromisoformat(request.args.get("date", ""))
+        _date.fromisoformat(date_str)
     except (TypeError, ValueError):
         return jsonify(status="error", message="bad date"), 400
-    rows = (Expense.query
-            .filter(Expense.store_id == store_id,
-                    Expense.status.in_(("submitted",) + Expense.CHECKED_STATUSES),
-                    Expense.business_date == d)
-            .order_by(Expense.submitted_at.asc(), Expense.created_at.asc()).all())
+    view = day_shifts(store_id, date_str)
     storage = get_storage()
-    names, cats, log_ids = _audit_maps(rows)
-
-    groups = {}
-    for e in rows:
-        groups.setdefault(e.handover_id, []).append(e)
-    hids = [hid for hid in groups if hid is not None]
-    handovers = ({h.id: h for h in Handover.query.filter(Handover.id.in_(hids)).all()}
-                 if hids else {})
-    ordered = sorted(hids, key=lambda x: (handovers[x].closed_at, x))
-
-    def _grp(hid, seq):
-        items = groups[hid]
-        h = handovers.get(hid)
-        return {
-            "handover_id": hid,
-            "type": h.type if h else "open",
-            "seq": seq,
-            "closed_at": iso_utc(h.closed_at) if h else None,
-            "subtotal": sum(float(x.amount) for x in items if x.amount is not None),
-            "count": len(items),
-            "items": [serialize_audit_item(e, storage, names, cats, log_ids) for e in items],
-        }
-
-    shifts = [_grp(hid, i) for i, hid in enumerate(ordered, start=1)]
-    if None in groups:
-        shifts.append(_grp(None, None))   # 當前未歸班
-
-    total = sum(float(x.amount) for x in rows if x.amount is not None)
-    return jsonify(status="ok", date=d.isoformat(), total=total, count=len(rows),
-                   shifts=shifts)
+    for s in view["shifts"]:
+        q = Expense.query.filter(Expense.store_id == store_id,
+                                 Expense.status.in_(Expense.CHECKED_STATUSES),
+                                 Expense.audited_at.isnot(None))
+        q = (q.filter(Expense.handover_id.is_(None)) if s["handover_id"] is None
+             else q.filter(Expense.handover_id == s["handover_id"]))
+        items = q.order_by(Expense.submitted_at.asc(), Expense.created_at.asc()).all()
+        names, cats, log_ids = _audit_maps(items)
+        s["items"] = [serialize_audit_item(e, storage, names, cats, log_ids) for e in items]
+    return jsonify(status="ok", **view)
 
 
 @audit_bp.get("/days")
