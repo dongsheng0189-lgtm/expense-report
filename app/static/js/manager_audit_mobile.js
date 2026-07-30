@@ -9,9 +9,7 @@ import { formatMoney, formatDateTimeTW, status_label, renderTrailRows } from './
 import { openImageLightbox } from './lightbox.js';
 import { wkConfirm } from './wk_modal.js';
 
-const SID = undefined; // 主管鎖本店，後端用本店
-
-export async function renderAuditPane(container, { onSubtotalChange } = {}) {
+export async function renderAuditPane(container, { onSubtotalChange, sid = undefined, readOnly = false } = {}) {
   container.innerHTML = `
     <div class="mb-subtabs" role="tablist" aria-label="稽核子功能">
       <button class="mb-subtab active" data-sub="pending" type="button">待稽核</button>
@@ -22,8 +20,8 @@ export async function renderAuditPane(container, { onSubtotalChange } = {}) {
   const subs = container.querySelectorAll('.mb-subtab');
   const setSub = (name) => {
     subs.forEach((b) => b.classList.toggle('active', b.dataset.sub === name));
-    if (name === 'pending') renderPending(body, onSubtotalChange);
-    else renderSummary(body);                    // Task 3 提供
+    if (name === 'pending') renderPending(body, onSubtotalChange, sid, readOnly);
+    else renderSummary(body, undefined, sid);
   };
   subs.forEach((b) => b.addEventListener('click', () => setSub(b.dataset.sub)));
   setSub('pending');
@@ -53,13 +51,13 @@ function roCardHtml(e) {
         <div class="mb-ro-audit">稽核：${escapeHtml(e.audited_by_name || '—')}</div>
       </div></div></article>`;
 }
-async function renderSummary(body, dateStr) {
+async function renderSummary(body, dateStr, sid) {
   body.innerHTML = '<div class="mb-empty-state" style="display:block">載入中…</div>';
-  const { data: dd } = await api.auditSummaryDates(SID);
+  const { data: dd } = await api.auditSummaryDates(sid);
   const dates = (dd && dd.dates) || [];
   const today = dates[0] || '';
   const sel = dateStr || today;
-  const { data } = sel ? await api.auditByDate(SID, sel) : { data: { shifts: [], total: 0, count: 0 } };
+  const { data } = sel ? await api.auditByDate(sid, sel) : { data: { shifts: [], total: 0, count: 0 } };
   const shifts = data.shifts || [];
   const blocks = shifts.map((sh) => `
     <div class="mb-shift-head"><span class="s">${escapeHtml(shiftLabel(sh))}</span>
@@ -70,13 +68,13 @@ async function renderSummary(body, dateStr) {
     ${blocks || '<div class="mb-empty-state" style="display:block">當天沒有單據</div>'}
     <div class="mb-day-total"><span class="l">當日總額</span><span class="v num">${formatMoney(data.total)}（${data.count} 筆）</span></div>`;
   const dinp = body.querySelector('#mb-au-date');
-  if (dinp) dinp.addEventListener('change', (ev) => { if (ev.target.value) renderSummary(body, ev.target.value); });
+  if (dinp) dinp.addEventListener('change', (ev) => { if (ev.target.value) renderSummary(body, ev.target.value, sid); });
   body.querySelectorAll('.au-thumb').forEach((img) => img.addEventListener('click', () => openImageLightbox(img.dataset.zoom)));
 }
 
-async function overdueHtml() {
+async function overdueHtml(sid) {
   try {
-    const { status, data } = await api.auditOverdue(SID);
+    const { status, data } = await api.auditOverdue(sid);
     if (status === 200 && data && data.count > 0) {
       return `<div class="mb-overdue"><span>有 ${data.count} 筆 ${escapeHtml(data.oldest_business_date || '')} 以前的單還沒打勾，請優先處理。</span></div>`;
     }
@@ -84,32 +82,45 @@ async function overdueHtml() {
   return '';
 }
 
-async function renderPending(body, onSubtotalChange) {
+async function renderPending(body, onSubtotalChange, sid, readOnly = false) {
   body.innerHTML = '<div class="mb-empty-state" style="display:block">載入中…</div>';
-  const [{ data }, banner] = await Promise.all([api.auditPending(SID), overdueHtml()]);
-  const { data: catData } = await listCategories().catch(() => ({ data: {} }));
-  const tree = (catData && catData.categories) || [];
+  const [{ data }, banner] = await Promise.all([api.auditPending(sid), overdueHtml(sid)]);
+  const tree = readOnly ? [] : (((await listCategories().catch(() => ({ data: {} }))).data || {}).categories || []);
   const groups = (data && data.groups) || [];
   if (!groups.length) {
     body.innerHTML = banner + '<div class="mb-empty-state" style="display:block">沒有待稽核單據</div>';
-    if (onSubtotalChange) refreshSubtotal(onSubtotalChange);
+    if (onSubtotalChange) refreshSubtotal(onSubtotalChange, sid);
     return;
   }
   body.innerHTML = banner + groups.map((g) => `
     <div class="mb-day-head"><span class="d">${escapeHtml(g.business_date)}</span>
       <span class="sum">日小計 <b class="num">${formatMoney(g.subtotal)}</b></span></div>
-    <div class="mb-cardlist">${g.items.map((e) => cardHtml(e, tree)).join('')}</div>`).join('');
-  wireCards(body, onSubtotalChange);
-  if (onSubtotalChange) refreshSubtotal(onSubtotalChange);
+    <div class="mb-cardlist">${g.items.map((e) => cardHtml(e, tree, readOnly)).join('')}</div>`).join('');
+  wireCards(body, onSubtotalChange, sid, readOnly);
+  if (onSubtotalChange) refreshSubtotal(onSubtotalChange, sid);
 }
 
-function cardHtml(e, tree) {
+function cardHtml(e, tree, readOnly = false) {
   const thumb = e.thumb_url
     ? `<img src="${e.thumb_url}" loading="lazy" class="mb-au-thumb au-thumb" data-zoom="${e.image_url || ''}" alt="收據">`
     : '<span class="mb-au-thumb none">—</span>';
   const reject = e.is_rejected
     ? `<div class="mb-au-flag"><span>會計退回：${escapeHtml(e.reject_reason || '')}</span></div>` : '';
   const mgrEdit = e.is_modified_by_manager ? ' <span class="chip chip-warn">主管改</span>' : '';
+  const fields = readOnly
+    ? `<div class="mb-au-fields">
+      <div class="mb-au-field"><label>分類</label><span class="mb-au-ro-val">${escapeHtml(e.category_name || '未分類')}</span></div>
+      <div class="mb-au-field"><label>金額${mgrEdit}</label><span class="mb-au-ro-val num">${escapeHtml(String(e.amount ?? ''))}</span></div>
+      <div class="mb-au-field full"><label>備註</label><span class="mb-au-ro-val">${escapeHtml(e.note || '')}</span></div>
+    </div>`
+    : `<div class="mb-au-fields">
+      <div class="mb-au-field"><label>分類</label><select data-f="category">${categoryOptionsHtml(tree, e.category_id)}</select></div>
+      <div class="mb-au-field"><label>金額${mgrEdit}</label><input class="amt num" inputmode="decimal" data-f="amount" value="${e.amount ?? ''}"></div>
+      <div class="mb-au-field full"><label>備註</label><input data-f="note" maxlength="200" placeholder="備註（可留空）" value="${escapeHtml(e.note || '')}"></div>
+    </div>`;
+  const checkBtn = readOnly
+    ? ''
+    : '<button class="mb-au-check" data-act="check" type="button">✓ 打勾</button><div class="mb-au-err" data-f="err"></div>';
   return `<article class="mb-au-card" data-id="${e.id}">
     <div class="mb-au-top">
       ${thumb}
@@ -118,37 +129,18 @@ function cardHtml(e, tree) {
     </div>
     ${reject}
     <div class="mb-au-summary">${escapeHtml(e.summary || '')}${e.is_no_receipt ? ' <span class="au-mod">無單據</span>' : ''}</div>
-    <div class="mb-au-fields">
-      <div class="mb-au-field"><label>分類</label><select data-f="category">${categoryOptionsHtml(tree, e.category_id)}</select></div>
-      <div class="mb-au-field"><label>金額${mgrEdit}</label><input class="amt num" inputmode="decimal" data-f="amount" value="${e.amount ?? ''}"></div>
-      <div class="mb-au-field full"><label>備註</label><input data-f="note" maxlength="200" placeholder="備註（可留空）" value="${escapeHtml(e.note || '')}"></div>
-    </div>
+    ${fields}
     <div class="mb-au-light">${lightLabel(e.light)}</div>
     ${e.has_audit_log ? '<button class="mb-au-hist-toggle" data-act="hist" type="button">▶ 歷程</button><div class="mb-au-hist" hidden></div>' : ''}
-    <button class="mb-au-check" data-act="check" type="button">✓ 打勾</button>
-    <div class="mb-au-err" data-f="err"></div>
+    ${checkBtn}
   </article>`;
 }
 
-function wireCards(body, onSubtotalChange) {
+function wireCards(body, onSubtotalChange, sid, readOnly = false) {
   body.querySelectorAll('.mb-au-card').forEach((card) => {
     const id = Number(card.dataset.id);
-    const err = card.querySelector('[data-f="err"]');
-    const cat = card.querySelector('[data-f="category"]');
-    const note = card.querySelector('[data-f="note"]');
     const thumbEl = card.querySelector('.au-thumb');
     if (thumbEl) thumbEl.addEventListener('click', () => openImageLightbox(thumbEl.dataset.zoom));
-    cat.addEventListener('change', async () => {
-      err.textContent = '';
-      const categoryId = cat.value === '' ? null : Number(cat.value);
-      try { const { status } = await api.auditEdit(id, { category_id: categoryId }, SID);
-        if (status !== 200) err.textContent = '分類儲存失敗'; } catch { err.textContent = '分類儲存失敗'; }
-    });
-    note.addEventListener('change', async () => {
-      err.textContent = '';
-      try { const { status } = await api.auditEdit(id, { note: note.value }, SID);
-        if (status !== 200) err.textContent = '備註儲存失敗'; } catch { err.textContent = '備註儲存失敗'; }
-    });
     const histBtn = card.querySelector('[data-act="hist"]');
     if (histBtn) histBtn.addEventListener('click', async () => {
       const box = card.querySelector('.mb-au-hist');
@@ -158,31 +150,46 @@ function wireCards(body, onSubtotalChange) {
         box.innerHTML = renderTrailRows(data.logs);
       } catch { box.textContent = '歷程載入失敗'; }
     });
+    if (readOnly) return;                          // 經理唯讀：只看縮圖/歷程，不掛編輯/打勾
+    const err = card.querySelector('[data-f="err"]');
+    const cat = card.querySelector('[data-f="category"]');
+    const note = card.querySelector('[data-f="note"]');
+    cat.addEventListener('change', async () => {
+      err.textContent = '';
+      const categoryId = cat.value === '' ? null : Number(cat.value);
+      try { const { status } = await api.auditEdit(id, { category_id: categoryId }, sid);
+        if (status !== 200) err.textContent = '分類儲存失敗'; } catch { err.textContent = '分類儲存失敗'; }
+    });
+    note.addEventListener('change', async () => {
+      err.textContent = '';
+      try { const { status } = await api.auditEdit(id, { note: note.value }, sid);
+        if (status !== 200) err.textContent = '備註儲存失敗'; } catch { err.textContent = '備註儲存失敗'; }
+    });
     card.querySelector('[data-act="check"]').addEventListener('click', async () => {
       err.textContent = '';
       const parsed = parseAmountInput(card.querySelector('[data-f="amount"]').value);
       if (!parsed.valid) { err.textContent = '金額格式不正確'; return; }
       const categoryId = cat.value === '' ? null : Number(cat.value);
       try {
-        const editRes = await api.auditEdit(id, { amount: parsed.value, category_id: categoryId, note: note.value }, SID);
+        const editRes = await api.auditEdit(id, { amount: parsed.value, category_id: categoryId, note: note.value }, sid);
         if (editRes.status !== 200) { err.textContent = '金額/分類/備註儲存失敗'; return; }
-        const { status } = await api.auditCheck(id, SID);
-        if (status === 200) { card.remove(); if (onSubtotalChange) refreshSubtotal(onSubtotalChange); }
+        const { status } = await api.auditCheck(id, sid);
+        if (status === 200) { card.remove(); if (onSubtotalChange) refreshSubtotal(onSubtotalChange, sid); }
         else err.textContent = '打勾失敗';
       } catch { err.textContent = '打勾失敗'; }
     });
   });
 }
 
-async function refreshSubtotal(onSubtotalChange) {
+async function refreshSubtotal(onSubtotalChange, sid) {
   try {
-    const { data } = await api.auditSummary(SID);
+    const { data } = await api.auditSummary(sid);
     const open = (data && data.open) || { subtotal: 0, count: 0 };
     onSubtotalChange({ subtotalText: formatMoney(open.subtotal), count: open.count });
   } catch { /* 小計非關鍵，失敗不擋 */ }
 }
 
-export function wireActionBar(barEl, { onSubtotalChange } = {}) {
+export function wireActionBar(barEl, { onSubtotalChange, sid = undefined } = {}) {
   const err = barEl.querySelector('#mb-ab-err');
   const doClose = async (type) => {
     const ok = await wkConfirm(type === 'day'
@@ -190,11 +197,11 @@ export function wireActionBar(barEl, { onSubtotalChange } = {}) {
       : { title: '確定要交班？', desc: '將把本班未歸班的單據歸為此交班。' });
     if (!ok) return;
     err.textContent = '';
-    const { status, data } = await api.auditHandover(type, SID);
+    const { status, data } = await api.auditHandover(type, sid);
     err.textContent = status === 200 ? `已${type === 'day' ? '結班' : '交班'}（${data.count} 筆）` : '沒有可歸班的單據';
-    if (status === 200 && onSubtotalChange) refreshSubtotal(onSubtotalChange);
+    if (status === 200 && onSubtotalChange) refreshSubtotal(onSubtotalChange, sid);
   };
   barEl.querySelector('#mb-ab-shift').addEventListener('click', () => doClose('shift'));
   barEl.querySelector('#mb-ab-day').addEventListener('click', () => doClose('day'));
-  if (onSubtotalChange) refreshSubtotal(onSubtotalChange);
+  if (onSubtotalChange) refreshSubtotal(onSubtotalChange, sid);
 }

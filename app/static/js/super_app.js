@@ -1,11 +1,11 @@
 // 經理手機殼（UI 重塑 2026-07）：抬頭（跨店選店）+ 可橫捲主分頁 + 7 pane。
 // 取代經理在觸控裝置上原本走的桌面側邊欄工作台（admin.js showAdminPanel）；桌機仍走 admin.js。
-// 混合：店別/月結殼/我的密碼原生；稽核唯讀/帳號/裝置/操作記錄重用經理電腦版 render 包 .mb-admin-embed；
+// 混合：店別/月結殼/我的密碼原生；帳號/裝置/操作記錄重用經理電腦版 render 包 .mb-admin-embed；稽核用主管手機卡片版 renderAuditPane（唯讀）；
 // 月報表交叉表重用 renderMonthReport（Task 2）。
 import { escapeHtml, isValidPin } from './admin_util.js';
 import { api } from './admin_api.js';
 import { mbToast, stopPaneCamera, postJSON } from './mb_util.js';
-import { renderAudit } from './admin_audit.js';
+import { renderAuditPane } from './manager_audit_mobile.js';
 import { renderAccounts } from './admin_accounts.js';
 import { renderDevices } from './admin_devices.js';
 import { renderLogs } from './admin_logs.js';
@@ -67,8 +67,11 @@ export function showSuperApp(identity) {
   function renderPane(name) {
     const el = panes[name];
     if (name === 'audit') {
-      el.innerHTML = '<div class="mb-admin-embed"></div>';
-      renderAudit(el.querySelector('.mb-admin-embed'), identity, state.storeId, state.stores);
+      if (state.storeId == null) {
+        el.innerHTML = '<div class="mb-empty-state" style="display:block">請先在上方選擇門市，再檢視稽核。</div>';
+      } else {
+        renderAuditPane(el, { sid: state.storeId, readOnly: true });   // 經理＝主管手機卡片版，唯讀、無交接班
+      }
     } else if (name === 'month') {
       renderMonthPane(el);
     } else if (name === 'stores') {
@@ -109,7 +112,7 @@ export function showSuperApp(identity) {
   });
 
   // 抬頭選店（跨店）：更新 storeId + localStorage，重繪當前 pane（稽核/月結吃它）。
-  // renderAudit 唯讀分支的 pickStore() 也是對 #ap-store dispatch change → 走這裡。
+  // 稽核/月結吃抬頭選店 state.storeId。
   storeSel.addEventListener('change', () => {
     state.storeId = storeSel.value ? parseInt(storeSel.value, 10) : null;
     if (state.storeId != null) localStorage.setItem('admin_store_id', String(state.storeId));
