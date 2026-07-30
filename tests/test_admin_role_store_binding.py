@@ -65,3 +65,20 @@ def test_set_role_to_accountant_clears_store(app):
     with app.app_context():
         u = db.session.get(User, emp_id)
         assert u.role == "accountant" and u.store_id is None
+
+
+def test_manager_create_non_employee_stays_403(app):
+    ids = _base(app)
+    with app.app_context():
+        mgr = User(name="店長", role="manager", store_id=ids["a"]); mgr.set_password("222222")
+        db.session.add(mgr)
+        db.session.add(Device(client_uid="devMgr", store_id=ids["a"], is_approved=True))
+        db.session.commit()
+        mgr_id = mgr.id
+    c = app.test_client(); c.set_cookie("device_uid", "devMgr")
+    with c.session_transaction() as s:
+        s["user_id"] = mgr_id
+        import time; s["_last_request_at"] = int(time.time())
+    r = c.post("/admin/users", json={"name": "想當主管", "password": "123456", "role": "manager"})
+    assert r.status_code == 403
+    assert r.get_json()["message"] == "forbidden"

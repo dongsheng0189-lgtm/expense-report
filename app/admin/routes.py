@@ -137,14 +137,14 @@ def create_user():
             return jsonify(status="error", message="invalid store_id"), 400
         if db.session.get(Store, store_id) is None:
             return jsonify(status="error", message="store not found"), 400
+    if actor.role == "manager":
+        if role != "employee" or store_id != actor.store_id:
+            return jsonify(status="error", message="forbidden"), 403
     # 角色↔店別不變式：會計/經理不綁店（強制 null）；員工/主管需有店。
     if role in ("accountant", "super_admin"):
         store_id = None
     elif store_id is None:
         return jsonify(status="error", message="store required"), 400
-    if actor.role == "manager":
-        if role != "employee" or store_id != actor.store_id:
-            return jsonify(status="error", message="forbidden"), 403
 
     # 建帳號必須錄臉（帳號皆需臉登入；REQUIRE_FACE_ON_CREATE prod 預設開）。有臉則當場驗到臉
     # 才連同編碼一起建立（原子）；沒臉且要求開啟則拒絕，不建立無臉帳號。
