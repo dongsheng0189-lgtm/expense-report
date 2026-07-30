@@ -137,6 +137,11 @@ def create_user():
             return jsonify(status="error", message="invalid store_id"), 400
         if db.session.get(Store, store_id) is None:
             return jsonify(status="error", message="store not found"), 400
+    # 角色↔店別不變式：會計/經理不綁店（強制 null）；員工/主管需有店。
+    if role in ("accountant", "super_admin"):
+        store_id = None
+    elif store_id is None:
+        return jsonify(status="error", message="store required"), 400
     if actor.role == "manager":
         if role != "employee" or store_id != actor.store_id:
             return jsonify(status="error", message="forbidden"), 403
@@ -283,6 +288,8 @@ def set_user_role(user_id):
         if others == 0:
             return jsonify(status="error", message="cannot demote last super_admin"), 400
     target.role = role
+    if role in ("accountant", "super_admin"):
+        target.store_id = None   # 會計/經理不綁店
     db.session.commit()
     return jsonify(status="ok")
 
