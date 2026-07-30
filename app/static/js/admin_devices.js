@@ -63,8 +63,7 @@ export function renderDevices(container, ctx) {
           <thead><tr><th>裝置</th><th>UID</th><th>店</th><th>綁定</th><th>註冊時間</th><th>狀態</th><th>操作</th></tr></thead>
           <tbody>${rows || '<tr><td colspan="7">尚無裝置</td></tr>'}</tbody>
         </table>
-      </div></div>
-      <div id="dev-approve-panel"></div>`;
+      </div></div>`;
 
     listEl.querySelectorAll('tr[data-did]').forEach((tr) => {
       const did = parseInt(tr.dataset.did, 10);
@@ -76,12 +75,14 @@ export function renderDevices(container, ctx) {
   }
 
   function showApprove(did, users) {
-    const panel = container.querySelector('#dev-approve-panel');
     const userOpts = users.map((u) => `<option value="${u.id}">${escapeHtml(u.name)}（${roleLabel(u.role)}）</option>`).join('');
     const storeOpts = stores.map((s) => `<option value="${s.id}">${escapeHtml(s.name)}</option>`).join('');
-    panel.innerHTML = `
-      <div class="wk-card"><div class="wk-card-body" style="display:flex;flex-direction:column;align-items:stretch;gap:10px;">
-        <div><strong>核准裝置 #${did}</strong></div>
+    const bd = document.createElement('div');
+    bd.className = 'wk-modal-backdrop open';
+    bd.innerHTML = `<div class="wk-modal" role="dialog" aria-modal="true">
+      <div class="wk-modal-head"><div class="wk-modal-title">核准裝置 #${did}</div>
+        <button class="wk-modal-x" type="button" aria-label="關閉">×</button></div>
+      <div class="wk-modal-body" style="display:flex;flex-direction:column;gap:10px;">
         <label><input type="radio" name="ap-mode" value="bind" checked> 綁到現有使用者</label>
         <select class="wk-select" id="ap-bind">${userOpts || '<option value="">（無可綁定使用者）</option>'}</select>
         <label><input type="radio" name="ap-mode" value="new"> 建新帳號並綁定</label>
@@ -93,18 +94,30 @@ export function renderDevices(container, ctx) {
         ${isSuper
           ? `<label><input type="radio" name="ap-mode" value="bare"> 裸核准（僅指派店）</label><select class="wk-select" id="ap-bare-store">${storeOpts}</select>`
           : `<label><input type="radio" name="ap-mode" value="bare"> 裸核准（歸本店）</label>`}
-        <div class="wk-rowbtns">
-          <button class="wk-btn wk-btn-primary" id="ap-confirm" type="button">確認核准</button>
-          <button class="wk-btn wk-btn-secondary" id="ap-cancel" type="button">取消</button>
-        </div>
+      </div>
+      <div class="wk-modal-foot">
+        <button class="wk-btn wk-btn-secondary" id="ap-cancel" type="button">取消</button>
+        <button class="wk-btn wk-btn-primary" id="ap-confirm" type="button">確認核准</button>
       </div></div>`;
-    const pw = panel.querySelector('#ap-nu-pw');
+    document.body.appendChild(bd);
+    const onKey = (e) => { if (e.key === 'Escape') close(); };
+    const close = () => { bd.remove(); document.removeEventListener('keydown', onKey); };
+    document.addEventListener('keydown', onKey);
+    bd.addEventListener('click', (e) => { if (e.target === bd) close(); });
+    bd.querySelector('.wk-modal-x').addEventListener('click', close);
+    bd.querySelector('#ap-cancel').addEventListener('click', close);
+    const pw = bd.querySelector('#ap-nu-pw');
     pw.addEventListener('input', () => { pw.value = pw.value.replace(/\D/g, '').slice(0, 6); });
-    panel.querySelector('#ap-cancel').addEventListener('click', () => { panel.innerHTML = ''; });
-    panel.querySelector('#ap-confirm').addEventListener('click', () => confirmApprove(did, panel));
+    const roleSel = bd.querySelector('#ap-nu-role');
+    const storeSel = bd.querySelector('#ap-nu-store');
+    if (roleSel && storeSel && roleSel.tagName === 'SELECT') {
+      const sync = () => { storeSel.style.display = (roleSel.value === 'accountant' || roleSel.value === 'super_admin') ? 'none' : ''; };
+      roleSel.addEventListener('change', sync); sync();
+    }
+    bd.querySelector('#ap-confirm').addEventListener('click', () => confirmApprove(did, bd, close));
   }
 
-  async function confirmApprove(did, panel) {
+  async function confirmApprove(did, panel, close) {
     const mode = panel.querySelector('input[name="ap-mode"]:checked').value;
     const btn = panel.querySelector('#ap-confirm');
     let payload = {};
@@ -119,7 +132,7 @@ export function renderDevices(container, ctx) {
       if (!name) { setMsg('請填姓名', false); return; }
       if (!isValidPin(p)) { setMsg('密碼需為 6 位數字', false); return; }
       const nu = { name, password: p, role };
-      if (isSuper) {
+      if (isSuper && role !== 'accountant' && role !== 'super_admin') {
         const nuStore = panel.querySelector('#ap-nu-store');
         nu.store_id = nuStore ? parseInt(nuStore.value, 10) : undefined;
       }
@@ -131,7 +144,7 @@ export function renderDevices(container, ctx) {
     if (btn) btn.disabled = true;
     try {
       const { status, data } = await api.approveDevice(did, payload);
-      if (status === 200 && data.status === 'ok') { setMsg('已核准（換機會自動撤舊）', true); panel.innerHTML = ''; await loadList(); }
+      if (status === 200 && data.status === 'ok') { setMsg('已核准（換機會自動撤舊）', true); close(); await loadList(); }
       else if (status === 403) { setMsg('無權限', false); if (btn) btn.disabled = false; }
       else { setMsg('核准失敗（' + (data.message || '') + '）', false); if (btn) btn.disabled = false; }
     } catch (e) { setMsg('核准失敗，請重試', false); if (btn) btn.disabled = false; }
