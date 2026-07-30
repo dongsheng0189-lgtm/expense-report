@@ -82,3 +82,32 @@ def test_manager_create_non_employee_stays_403(app):
     r = c.post("/admin/users", json={"name": "想當主管", "password": "123456", "role": "manager"})
     assert r.status_code == 403
     assert r.get_json()["message"] == "forbidden"
+
+
+def test_approve_device_create_accountant_no_store(app):
+    ids = _base(app)
+    with app.app_context():
+        pend = Device(client_uid="devPend", store_id=None, is_approved=False)
+        db.session.add(pend); db.session.commit()
+        pend_id = pend.id
+    c = _login_as(app, ids["sa"])
+    r = c.post(f"/admin/devices/{pend_id}/approve",
+               json={"new_user": {"name": "會計A", "password": "123456", "role": "accountant"}})
+    assert r.get_json()["status"] == "ok"
+    with app.app_context():
+        u = User.query.filter_by(name="會計A").one()
+        assert u.role == "accountant" and u.store_id is None
+        d = db.session.get(Device, pend_id)
+        assert d.is_approved is True and d.store_id is None
+
+
+def test_approve_device_create_employee_requires_store(app):
+    ids = _base(app)
+    with app.app_context():
+        pend = Device(client_uid="devPend2", store_id=None, is_approved=False)
+        db.session.add(pend); db.session.commit()
+        pend_id = pend.id
+    c = _login_as(app, ids["sa"])
+    r = c.post(f"/admin/devices/{pend_id}/approve",
+               json={"new_user": {"name": "員工A", "password": "123456", "role": "employee"}})
+    assert r.status_code == 400

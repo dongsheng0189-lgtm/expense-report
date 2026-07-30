@@ -384,6 +384,7 @@ def approve_device(device_id):
         return jsonify(status="error", message="invalid new_user"), 400
 
     resolved_store_id = None
+    store_required = True   # 裝置預設需綁一家店；會計/經理(跨店角色)帳號＝認證用、裝置不綁店
 
     if new_user:
         name = (new_user.get("name") or "").strip()
@@ -397,7 +398,10 @@ def approve_device(device_id):
             if role != "employee":
                 return jsonify(status="error", message="forbidden"), 403
             resolved_store_id = actor.store_id
-        else:  # super_admin
+        elif role in ("accountant", "super_admin"):   # super_admin 建跨店角色：帳號與裝置皆不綁店
+            resolved_store_id = None
+            store_required = False
+        else:  # super_admin 建員工/主管：需綁店
             try:
                 resolved_store_id = int(new_user.get("store_id"))
             except (TypeError, ValueError):
@@ -422,9 +426,11 @@ def approve_device(device_id):
         if not _manages(actor, target):
             return jsonify(status="error", message="forbidden"), 403
         resolved_store_id = target.store_id
+        if target.role in ("accountant", "super_admin"):   # 綁跨店角色帳號：裝置不綁店
+            store_required = False
 
     else:
-        # 裸核准（不換新機也不換帳號）：裝置歸屬需明確指派
+        # 裸核准（不換新機也不換帳號）：無帳號可判跨店，裝置歸屬仍需明確指派
         if actor.role == "manager":
             resolved_store_id = actor.store_id
         else:  # super_admin
@@ -435,7 +441,7 @@ def approve_device(device_id):
             if db.session.get(Store, resolved_store_id) is None:
                 return jsonify(status="error", message="store not found"), 400
 
-    if resolved_store_id is None:
+    if store_required and resolved_store_id is None:
         return jsonify(status="error", message="store could not be resolved"), 400
 
     if bound_user_id is not None:
