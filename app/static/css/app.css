@@ -1080,6 +1080,9 @@ tr[data-status="rejected"] .wk-status { background: var(--wk-bad-soft); color: v
 .mb-au-field select,.mb-au-field input{ min-height:44px; width:100%; border:1px solid var(--wk-line);
   border-radius:var(--wk-radius-sm); background:var(--wk-surface-2); padding:0 10px; font-size:16px; color:var(--wk-ink); }
 .mb-au-field input.amt{ text-align:right; font-variant-numeric:tabular-nums; font-weight:700; }
+/* 經理唯讀稽核卡：分類/金額/備註以純文字顯示（取代 select/input），高度與可編輯版對齊。 */
+.mb-au-field .mb-au-ro-val{ min-height:44px; display:flex; align-items:center; font-size:16px; color:var(--wk-ink); word-break:break-word; }
+.mb-au-field .mb-au-ro-val.num{ justify-content:flex-end; text-align:right; font-variant-numeric:tabular-nums; font-weight:700; }
 .mb-au-check{ min-height:48px; border:0; border-radius:var(--wk-radius-sm); background:var(--wk-accent);
   color:#fff; font-weight:700; font-size:16.5px; }
 .mb-au-hist-toggle{ align-self:flex-start; min-height:40px; padding:0 4px; border:0; background:none;
