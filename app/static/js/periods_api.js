@@ -1,9 +1,11 @@
 import { reportIfReauthRequired } from './reauth_lock.js';
+import { reportIfSessionExpired } from './session_guard.js';
 
 async function j(url, opts) {
   const r = await fetch(url, opts);
   const data = await r.json().catch(() => ({}));
   reportIfReauthRequired(r.status, data);
+  reportIfSessionExpired(r.status, data);
   return { status: r.status, data };
 }
 
