@@ -105,3 +105,29 @@ def list_business_days(store_id):
     out.append({"date": cur_label.isoformat(), "before_id": None})
     out.sort(key=lambda x: x["date"], reverse=True)
     return out
+
+
+def day_shifts(store_id, date_str):
+    """date_str 對應到 list_business_days 中 date 相符的區間（可能多個，合併），
+    回班次結構（不含 items；items 由 route 補、需 storage/序列化）。"""
+    matches = [b for b in list_business_days(store_id) if b["date"] == date_str]
+    shifts = []
+    for m in matches:
+        summ = compute_summary(store_id, before_id=m["before_id"])
+        shifts.extend(summ["intervals"])
+        if m["before_id"] is None and summ["open"]["count"]:
+            shifts.append({"handover_id": None, "type": "open", "seq": None,
+                           "closed_at": None,
+                           "subtotal": summ["open"]["subtotal"],
+                           "count": summ["open"]["count"]})
+    shifts = [s for s in shifts if s["count"] > 0]
+    shifts.sort(key=lambda s: (s["closed_at"] is None, s["closed_at"] or ""))
+    seq = 0
+    for s in shifts:
+        if s["handover_id"] is not None:
+            seq += 1
+            s["seq"] = seq
+    return {"date": date_str,
+            "shifts": shifts,
+            "total": sum(s["subtotal"] for s in shifts),
+            "count": sum(s["count"] for s in shifts)}
