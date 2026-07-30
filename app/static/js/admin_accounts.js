@@ -46,6 +46,7 @@ export function renderAccounts(container, ctx) {
     }
     // 店欄：經理可改任何人；主管可改本店員工＋自己（後端 _manages / 自己 把關）。目標店任選。
     function storeCell(u) {
+      if (u.role === 'accountant' || u.role === 'super_admin') return '無';   // 跨店角色不綁店
       const canEdit = isSuper || u.role === 'employee' || u.id === identity.id;
       if (!canEdit) {
         return escapeHtml(u.store_id != null ? String(storeMap[u.store_id] || u.store_id) : '—');
@@ -227,6 +228,16 @@ export function renderAccounts(container, ctx) {
     pw.addEventListener('input', () => { pw.value = pw.value.replace(/\D/g, '').slice(0, 6); });
     createEl.querySelector('#acc-cap').addEventListener('click', captureForCreate);
     createEl.querySelector('#acc-add').addEventListener('click', createUser);
+
+    const roleEl = createEl.querySelector('#acc-role');
+    const storeEl = createEl.querySelector('#acc-store');
+    if (isSuper && roleEl && storeEl) {
+      const syncStore = () => {
+        const noStore = roleEl.value === 'accountant' || roleEl.value === 'super_admin';
+        storeEl.style.display = noStore ? 'none' : '';
+      };
+      roleEl.addEventListener('change', syncStore); syncStore();
+    }
   }
 
   async function createUser() {
@@ -240,9 +251,13 @@ export function renderAccounts(container, ctx) {
     if (!pendingFace) { setMsg('請先錄臉才能建立帳號', false); return; }
     const payload = { name, password: pw, role, face_image: pendingFace };
     if (isSuper) {
-      const storeEl = container.querySelector('#acc-store');
-      if (!storeEl || !storeEl.value) { setMsg('請選擇店別', false); return; }
-      payload.store_id = parseInt(storeEl.value, 10);
+      const noStore = role === 'accountant' || role === 'super_admin';
+      if (!noStore) {
+        const storeEl = container.querySelector('#acc-store');
+        if (!storeEl || !storeEl.value) { setMsg('請選擇店別', false); return; }
+        payload.store_id = parseInt(storeEl.value, 10);
+      }
+      // 會計/經理不帶 store_id（後端強制 null）
     } else {
       payload.role = 'employee';
       payload.store_id = identity.store_id; // 由 index 注入；缺則後端擋
