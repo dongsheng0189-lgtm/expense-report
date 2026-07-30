@@ -78,10 +78,21 @@ async function renderAuditReadonly(container, storeId, stores) {
       <button class="wk-btn wk-btn-secondary" id="au-ro-back" type="button">‹ 返回全部門市</button>
       <span class="wk-filter-label">目前檢視　<span class="wk-store-tag">${escapeHtml(storeCode)}</span></span>
     </div>
-    <div id="au-ro-summary"></div>`;
+    <div class="audit-sub">
+      <button class="ap-tab active" id="au-ro-tab-pending" type="button">待稽核</button>
+      <button class="ap-tab" id="au-ro-tab-summary" type="button">總表查詢</button>
+    </div>
+    <div id="au-ro-tabbody"></div>`;
   pageBody.querySelector('#au-ro-back').addEventListener('click', () => pickStore(null));
-  // 經理選定店後＝主管「總表查詢」唯讀體驗（日期選擇器 + 班別分組明細 + 歷程），無交接班/編輯。
-  await renderSummary(pageBody.querySelector('#au-ro-summary'), storeId);
+  // 經理稽核＝主管兩 tab 版面但唯讀、無交接班：待稽核(唯讀) + 總表查詢(唯讀)。
+  const tbody = pageBody.querySelector('#au-ro-tabbody');
+  const tabP = pageBody.querySelector('#au-ro-tab-pending');
+  const tabS = pageBody.querySelector('#au-ro-tab-summary');
+  const setActive = (el) => { [tabP, tabS].forEach((b) => b.classList.remove('active')); el.classList.add('active'); };
+  tabP.addEventListener('click', () => { setActive(tabP); renderPending(tbody, storeId, { readOnly: true }); });
+  tabS.addEventListener('click', () => { setActive(tabS); renderSummary(tbody, storeId); });
+  setActive(tabP);
+  renderPending(tbody, storeId, { readOnly: true });
 }
 
 function shiftLabel(sh) {
@@ -184,12 +195,13 @@ async function overdueBannerHtml(sid) {
   return '';
 }
 
-async function renderPending(body, sid) {
+async function renderPending(body, sid, { readOnly = false } = {}) {
   body.innerHTML = '載入中…';
   const [{ data }, banner] = await Promise.all([api.auditPending(sid), overdueBannerHtml(sid)]);
-  // 分類清單（供下拉）——沿用員工端 /expenses/categories（已掛 location_block 攔截）
-  const { data: catData } = await listCategories().catch(() => ({ data: {} }));
-  const tree = (catData && catData.categories) || [];
+  // 分類下拉僅可編輯（主管）需要；經理唯讀顯示分類名、不抓清單。
+  const tree = readOnly
+    ? []
+    : (((await listCategories().catch(() => ({ data: {} }))).data || {}).categories || []);
   const groups = (data && data.groups) || [];
   if (!groups.length) {
     body.innerHTML = `${banner}<div class="wk-empty">沒有待稽核單據</div>`;
@@ -201,15 +213,15 @@ async function renderPending(body, sid) {
         <table class="wk-audit-table"><thead><tr>
           <th>單號</th><th>圖</th><th>建立</th><th>建立者</th><th>摘要</th><th>分類</th><th>金額</th><th>備註</th><th>燈</th><th></th>
         </tr></thead><tbody>
-        ${g.items.map((e) => rowHtml(e, tree)).join('')}
+        ${g.items.map((e) => rowHtml(e, tree, readOnly)).join('')}
         </tbody></table>
         </div>
       </div>`).join('');
-    wireRows(body, sid);
+    if (!readOnly) wireRows(body, sid);
     wireTrails(body, 10);
   }
-  // 交班/結班/取消：交班狀態與待稽核佇列無關，即使清空也需常駐可操作
-  body.appendChild(actionBar(sid, body));
+  // 交班/結班 action bar 僅主管可操作；經理唯讀不 append（無交班/結班/即時小計）。
+  if (!readOnly) body.appendChild(actionBar(sid, body));
 }
 
 // 讀 auditSummary 的 open bucket（已打勾、尚未歸班）寫入 action bar 的即時小計，
@@ -250,24 +262,35 @@ function actionBar(sid, body) {
   return bar;
 }
 
-function rowHtml(e, tree) {
+function rowHtml(e, tree, readOnly = false) {
   const thumb = e.thumb_url
     ? `<img src="${e.thumb_url}" loading="lazy" width="48" class="au-thumb" data-zoom="${e.image_url || ''}">`
     : '—';
+  const catCell = readOnly
+    ? escapeHtml(e.category_name || '未分類')
+    : `<select data-f="category">${categoryOptionsHtml(tree, e.category_id)}</select>${lastModTag(e, 'category')}`;
+  const amtCell = readOnly
+    ? escapeHtml(String(e.amount ?? ''))
+    : `<input value="${e.amount ?? ''}" inputmode="decimal" data-f="amount" class="wk-input">`;
+  const noteCell = readOnly
+    ? escapeHtml(e.note || '')
+    : `<input value="${escapeHtml(e.note || '')}" maxlength="200" placeholder="備註（可留空）" data-f="note" class="wk-input">`;
+  const rejectHtml = e.is_rejected ? `<div class="ap-reject-reason">會計退回：${escapeHtml(e.reject_reason || '')}</div>` : '';
+  const trailHtml = e.has_audit_log ? `<button class="au-trail-btn" data-trail="${e.id}" type="button">歷程</button>` : '';
+  const actionCell = readOnly
+    ? `${rejectHtml}${trailHtml}`
+    : `${rejectHtml}<button class="wk-btn wk-btn-sm wk-btn-primary" data-act="check" type="button">打勾</button>${trailHtml}<div class="pd-row-err" data-f="err"></div>`;
   return `<tr data-id="${e.id}"${e.is_rejected ? ' class="ap-row-rejected"' : ''}>
     <td class="au-docno">${escapeHtml(e.doc_no || `#${e.id}`)}</td>
     <td>${thumb}</td>
     <td class="au-time">${formatDateTimeTW(e.created_at)}</td>
     <td>${escapeHtml(e.created_by_name || '')}</td>
     <td>${escapeHtml(e.summary || '')}</td>
-    <td><select data-f="category">${categoryOptionsHtml(tree, e.category_id)}</select>${lastModTag(e, 'category')}</td>
-    <td><input value="${e.amount ?? ''}" inputmode="decimal" data-f="amount" class="wk-input"></td>
-    <td><input value="${escapeHtml(e.note || '')}" maxlength="200" placeholder="備註（可留空）" data-f="note" class="wk-input"></td>
+    <td>${catCell}</td>
+    <td>${amtCell}</td>
+    <td>${noteCell}</td>
     <td>${lightLabel(e.light)}</td>
-    <td>
-      ${e.is_rejected ? `<div class="ap-reject-reason">會計退回：${escapeHtml(e.reject_reason || '')}</div>` : ''}
-      <button class="wk-btn wk-btn-sm wk-btn-primary" data-act="check" type="button">打勾</button>${e.has_audit_log ? `<button class="au-trail-btn" data-trail="${e.id}" type="button">歷程</button>` : ''}<div class="pd-row-err" data-f="err"></div>
-    </td>
+    <td>${actionCell}</td>
   </tr>`;
 }
 
