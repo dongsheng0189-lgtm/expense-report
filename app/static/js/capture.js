@@ -15,7 +15,7 @@ export function renderShootPane(container, { onUploaded } = {}) {
       <canvas id="mb-cap-canvas" style="display:none"></canvas>
     </div>
     <div class="mb-cam-dock" id="mb-cam-dock">
-      <div class="mb-cam-side"><button class="mb-btn mb-btn-ghost mb-btn-sm" id="mb-next" type="button">下一張</button></div>
+      <div class="mb-cam-side"></div>
       <button class="mb-shutter" id="mb-shutter" aria-label="快門" type="button"></button>
       <div class="mb-cam-side"><button class="mb-btn mb-btn-primary mb-btn-sm" id="mb-finish" type="button">完成</button></div>
     </div>
@@ -41,7 +41,6 @@ export function renderShootPane(container, { onUploaded } = {}) {
     shots.push(cam.capture()); flash();                      // base64 記憶體、不落地
     container.querySelector('#mb-shot-count').textContent = `已拍 ${shots.length} 張`;
   });
-  container.querySelector('#mb-next').addEventListener('click', () => mbToast('請拍下一張'));
   container.querySelector('#mb-finish').addEventListener('click', async () => {
     if (!shots.length) { mbToast('還沒拍任何單據'); return; }
     cam.stop();
