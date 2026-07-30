@@ -25,9 +25,11 @@
 - [ ] `SECRET_KEY` 已設安全值（prod 用 dev 預設值 `dev-insecure-key` 會拒啟動）。
 
 ## 備份（Zeabur PostgreSQL）
+逐步 runbook 見 `docs/ops/postgres-backup-restore-drill.md`（含 DATABASE_URL 改內部參照、抽驗清單、pg_dump 安全網）。
+- [ ] `DATABASE_URL` 改用內部參照 `${postgresql.DATABASE_URL}`（棄對外 IP；程式已自動把 `postgres://` 正規化成 `postgresql://`，不會再踩 scheme 啟動雷）。
 - [ ] Zeabur PostgreSQL 自動備份已開啟。
 - [ ] 確認備份頻率 / 保留天數符合需求。
-- [ ] **已做過至少一次還原演練**（備份能還原才算數）。
+- [ ] **已做過至少一次還原演練**（還原到 scratch DB → 抽驗筆數 → 刪除；備份能還原才算數）。
 
 ## 依賴
 - [ ] 上線前 `bash scripts/audit.sh` 無未處理的高風險 CVE（有 CVE 則評估升版或接受風險）。

@@ -2,12 +2,44 @@ import os
 from datetime import timedelta
 
 
+def normalize_db_url(url):
+    """把 `postgres://` scheme 正規化成 `postgresql://`。
+
+    SQLAlchemy 2.0 只認 `postgresql://`；而 Zeabur 內部參照
+    `${postgresql.DATABASE_URL}`（及 Heroku 等）常給 `postgres://` 開頭，
+    直接用會連線失敗。只改 scheme 前綴、不動連線字串其餘部分（密碼可能含
+    "postgres" 字樣，故用前綴比對而非全域取代）。
+    """
+    prefix = "postgres://"
+    if url.startswith(prefix):
+        return "postgresql://" + url[len(prefix):]
+    return url
+
+
+def engine_options(url):
+    """依 DB 類型回傳 SQLAlchemy engine 選項。
+
+    Postgres：開 pool_pre_ping（checkout 前偵測死連線並重連）+ pool_recycle
+    （主動回收接近閒置斷線窗的連線）。治「對外 IP / Zeabur 回收閒置連線 →
+    冷啟或閒置後第一發拿到死連線、卡到逾時」。
+    SQLite（含 :memory:）用 SingletonThreadPool，不吃 QueuePool 參數 → 回空 dict。
+    """
+    if url.startswith("postgresql"):
+        return {
+            "pool_pre_ping": True,
+            "pool_recycle": int(os.environ.get("DB_POOL_RECYCLE", "280")),
+        }
+    return {}
+
+
+_DATABASE_URL = normalize_db_url(os.environ.get("DATABASE_URL", "sqlite:///dev.db"))
+
+
 class Config:
     APP_ENV = os.environ.get("APP_ENV", "development")
     SECRET_KEY = os.environ.get("SECRET_KEY", "dev-insecure-key")
-    SQLALCHEMY_DATABASE_URI = os.environ.get(
-        "DATABASE_URL", "sqlite:///dev.db"
-    )
+    SQLALCHEMY_DATABASE_URI = _DATABASE_URL
+    SQLALCHEMY_ENGINE_OPTIONS = engine_options(_DATABASE_URL)
     SQLALCHEMY_TRACK_MODIFICATIONS = False
     SESSION_COOKIE_HTTPONLY = True
     SESSION_COOKIE_SAMESITE = "Lax"
@@ -88,6 +120,7 @@ class Config:
 class TestConfig(Config):
     TESTING = True
     SQLALCHEMY_DATABASE_URI = "sqlite:///:memory:"
+    SQLALCHEMY_ENGINE_OPTIONS = {}
     EXPENSE_OCR_SYNC = True
     OCR_PROVIDER = "mock"
     # 既有測試多以 API 建帳號、不帶臉；預設關閉此要求以免波及。專門測試自行開啟驗證。
