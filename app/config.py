@@ -116,6 +116,14 @@ class Config:
     # prod 若 CF/Zeabur 改寫 Host 或未來多網域，填公開網域即可，免改碼重部署。
     CSRF_TRUSTED_ORIGINS = os.environ.get("CSRF_TRUSTED_ORIGINS", "")
 
+    # 會計專屬 Authenticator（TOTP）登入：Fernet 金鑰（urlsafe base64 32 bytes，`Fernet.generate_key()`
+    # 產生、prod 設環境變數保密）。未設則 TOTP 設定/驗證停用（totp_enabled() 回 False，不得 500）。
+    TOTP_ENCRYPTION_KEY = os.environ.get("TOTP_ENCRYPTION_KEY", "")
+    # 會計暗號（計算機序列 0÷64=，因無 AC 清除故完整雜湊）。與一般 EXPENSE_TRIGGER_CODE 並存。
+    ACCOUNTANT_TRIGGER_CODE = os.environ.get("ACCOUNTANT_TRIGGER_CODE", "0/64")
+    # 會計閒置完全登出門檻（秒）：預設 30 分鐘（其他角色維持 IDLE_MAX_SECONDS＝15 分）。
+    ACCOUNTANT_IDLE_MAX_SECONDS = int(os.environ.get("ACCOUNTANT_IDLE_MAX_SECONDS", "1800"))
+
 
 class TestConfig(Config):
     TESTING = True

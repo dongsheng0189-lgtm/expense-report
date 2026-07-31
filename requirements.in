@@ -24,6 +24,10 @@ boto3==1.35.99
 psycopg2-binary==2.9.12
 # Web Push 推播（P2-c）：VAPID 簽章 + payload 加密（連帶 requests / cryptography / http-ece / py-vapid）
 pywebpush==2.3.0
+# 會計專屬 Authenticator（TOTP）登入：pyotp 產密鑰/驗碼/provisioning URI；segno 產 QR（純 Python 無相依）。
+# 加密用已裝的 cryptography.fernet（隨 pywebpush 帶入），不需新增。
+pyotp==2.10.0
+segno==1.6.6
 
 # 以下為 transitive 依賴，釘到「2026-07-20 已測綠」的 patch 版（否則 pip-compile 會漂到更新 patch，
 # 與實測環境不符）。之後升版時可移除這幾行讓其自由解析、再重測。
