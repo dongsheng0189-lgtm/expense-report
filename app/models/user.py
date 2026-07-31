@@ -21,6 +21,7 @@ class User(db.Model):
     role = db.Column(db.String(20), nullable=False, default="employee")
     password_hash = db.Column(db.String(255), nullable=True)
     face_encoding = db.Column(db.LargeBinary, nullable=True)  # 128-d float64 bytes；不存影像
+    totp_secret_enc = db.Column(db.Text, nullable=True)   # Fernet 密文；只會計用；明碼永不入庫
     active = db.Column(db.Boolean, nullable=False, default=True)
     created_at = db.Column(
         db.DateTime, nullable=False,
