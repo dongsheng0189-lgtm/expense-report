@@ -65,32 +65,56 @@ def test_window_expiry_resets_count(app, monkeypatch):
         assert lockout.record_failure(k, "x") is False
 
 
-def test_backoff_second_lock_longer(app):
+def test_no_backoff_locked_until_is_now_not_offset(app):
+    # 2026-07-31：改永久鎖後移除指數退避。locked_until 只是「鎖定於此時」的標記
+    # （= 觸鎖當下的 now），不再是「now + lock_secs*2^(lock_count-1)」的到期時間。
+    # 舊制第一次鎖 lock_count=1 仍會是 now+1800s，故本測試足以區分新舊行為。
     from app.security import lockout
     from app.models.login_lock import LoginLock
     with app.test_request_context():
         k = "dev4|203.0.113.8"
+        before = datetime.now(timezone.utc)
         for _ in range(5):
             lockout.record_failure(k, "x")
+        after = datetime.now(timezone.utc)
         row = LoginLock.query.filter_by(key=k).first()
-        first_lock = row.locked_until
         assert row.lock_count == 1
-        # 模擬鎖過期後再犯 → 第二次鎖更久（lock_count=2）
-        row.locked_until = datetime.now(timezone.utc) - timedelta(seconds=1)
-        row.window_start = None
-        row.fail_count = 0
-        db.session.commit()
+        lu = row.locked_until
+        if lu.tzinfo is None:
+            lu = lu.replace(tzinfo=timezone.utc)
+        # 應落在「呼叫期間」附近，不再被退避（1800s 起跳）往後推
+        assert before <= lu <= after + timedelta(seconds=2)
+
+
+def test_lock_persists_regardless_of_time_elapsed(app):
+    # 核心驗收：鎖定不再和 now 比較到期，即使把 locked_until 撥到遙遠的過去，仍應鎖定中。
+    from app.security.lockout import record_failure, check_locked
+    from app.models.login_lock import LoginLock
+    with app.test_request_context():
+        k = "devPerm|203.0.113.20"
         for _ in range(5):
-            lockout.record_failure(k, "x")
+            record_failure(k, "x")
+        assert check_locked(k) is not None
         row = LoginLock.query.filter_by(key=k).first()
-        assert row.lock_count == 2
-        second_lock = row.locked_until
-        # 兩次都轉 aware 再比（sqlite 取回可能 naive）
-        from datetime import timezone as _tz
-        fl = first_lock if first_lock.tzinfo else first_lock.replace(tzinfo=_tz.utc)
-        sl = second_lock if second_lock.tzinfo else second_lock.replace(tzinfo=_tz.utc)
-        # 第二次鎖到期時間應晚於第一次（退避加倍）
-        assert sl > fl
+        # 模擬「時間已經過去很久」（遠超過舊制 30 分鐘），鎖定仍不該自動解除
+        row.locked_until = datetime.now(timezone.utc) - timedelta(days=365)
+        db.session.commit()
+        assert check_locked(k) is not None
+
+
+def test_manager_unlock_clears_lock(app):
+    # 唯一解鎖途徑：經理動作（沿用既有解鎖端點邏輯＝刪除該筆 LoginLock）。
+    from app.security.lockout import record_failure, check_locked
+    from app.models.login_lock import LoginLock
+    with app.test_request_context():
+        k = "devUnlock|203.0.113.21"
+        for _ in range(5):
+            record_failure(k, "x")
+        assert check_locked(k) is not None
+        row = LoginLock.query.filter_by(key=k).first()
+        db.session.delete(row)
+        db.session.commit()
+        assert check_locked(k) is None
 
 
 def test_record_failure_writes_single_event_on_lock(app):
@@ -120,7 +144,11 @@ def test_verify_locks_after_5_wrong_and_returns_429(app):
     # 第 6 次 → 鎖定 429
     r = c.post("/auth/verify", json={"password": "000000", "face_image": "data:x"})
     assert r.status_code == 429
-    assert r.get_json()["status"] == "too_many_attempts"
+    body = r.get_json()
+    assert body["status"] == "too_many_attempts"
+    # 2026-07-31：鎖死不自動解，訊息不再承諾「30 分鐘後」等時間字樣
+    assert "分鐘" not in body["message"]
+    assert "30" not in body["message"]
 
 
 def test_record_failure_noop_when_already_locked(app):

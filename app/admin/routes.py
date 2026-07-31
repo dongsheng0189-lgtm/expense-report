@@ -478,13 +478,14 @@ def _aware(dt):
 @admin_bp.get("/security/overview")
 @role_required("super_admin")
 def security_overview():
-    now = datetime.now(timezone.utc)
+    # 2026-07-31：永久鎖——locked_until 只是「鎖定於此時」的標記，不再是到期時間，
+    # 只要非 None 即代表鎖定中，不再和 now 比較（否則觸鎖沒多久就會被此頁過濾掉、經理看不到）。
     rows = LoginLock.query.filter(LoginLock.locked_until.isnot(None)).all()
     parsed = []
     uids = set()
     for r in rows:
         lu = _aware(r.locked_until)
-        if lu is None or lu <= now:
+        if lu is None:
             continue
         uid, _, ip = (r.key or "").partition("|")
         parsed.append((r, lu, uid, ip))

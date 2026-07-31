@@ -1,5 +1,5 @@
 import logging
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timezone
 
 from flask import request, current_app
 from sqlalchemy.exc import IntegrityError
@@ -24,14 +24,16 @@ def attempt_key():
 
 
 def check_locked(key):
-    """回鎖到期時間（UTC）若仍鎖定，否則 None。"""
+    """回鎖定標記時間（UTC）若鎖定中，否則 None。
+    2026-07-31：改為永久鎖——locked_until 只是「鎖定於此時」的標記，不再是到期時間，
+    只要非 None 就代表仍鎖定中，不再與 now 比較；解鎖只能靠經理手動解鎖（刪除該列）。"""
     row = LoginLock.query.filter_by(key=key).first()
     if not row or not row.locked_until:
         return None
     lu = row.locked_until
     if lu.tzinfo is None:
         lu = lu.replace(tzinfo=timezone.utc)
-    return lu if lu > _now() else None
+    return lu
 
 
 def _get_or_create_locked(key):
@@ -55,18 +57,14 @@ def record_failure(key, detail=""):
     cfg = current_app.config
     max_fails = cfg.get("LOGIN_MAX_FAILS", 5)
     window = cfg.get("LOGIN_FAIL_WINDOW_SECONDS", 600)
-    lock_secs = cfg.get("LOGIN_LOCK_SECONDS", 1800)
     now = _now()
 
     row = _get_or_create_locked(key)
 
     # 已在鎖定中（TOCTOU：本次取得 row-lock 前已被並發請求鎖定）→ 不再累加/不重複觸鎖或寫事件。
-    lu = row.locked_until
-    if lu is not None:
-        if lu.tzinfo is None:
-            lu = lu.replace(tzinfo=timezone.utc)
-        if lu > now:
-            return False
+    # 2026-07-31：永久鎖——locked_until 非 None 即代表鎖定中，不再看時間是否已過。
+    if row.locked_until is not None:
+        return False
 
     ws = row.window_start
     if ws is not None and ws.tzinfo is None:
@@ -82,33 +80,28 @@ def record_failure(key, detail=""):
     just_locked = False
     if row.fail_count >= max_fails:
         row.lock_count += 1
-        backoff = lock_secs * (2 ** (row.lock_count - 1))
-        row.locked_until = now + timedelta(seconds=backoff)
+        # 2026-07-31：永久鎖，移除指數退避——locked_until 只作「鎖定於此時」的標記。
+        row.locked_until = now
         row.window_start = None
         row.fail_count = 0
         just_locked = True
         db.session.add(SecurityEvent(
             event_type="login_lockout",
-            detail=f"登入連續失敗達上限，已鎖定 {key}（{int(backoff/60)} 分鐘）。最近：{detail}",
+            detail=f"登入連續失敗達上限，已鎖定 {key}，需經理解鎖。最近：{detail}",
         ))
     try:
         db.session.commit()
     except Exception:
         db.session.rollback()
         logger.warning("record_failure commit failed key=%s", key, exc_info=True)
-        # commit 失敗就當這次累加沒發生：回傳「未鎖定」的安全預設，不誤觸 push 通知。
+        # commit 失敗就當這次累加沒發生：回傳「未鎖定」的安全預設。
         return False
-    if just_locked:
-        try:
-            from app.push.webpush import notify_lockout
-            notify_lockout(detail)
-        except Exception:
-            logger.warning("notify_lockout failed", exc_info=True)
+    # 2026-07-31：移除推播通知（推播判定多此一舉）；經理仍可在資安 tab 看到上面寫入的 SecurityEvent。
     return just_locked
 
 
 def clear_attempts(key):
-    """成功登入 → 清空該 key 的失敗計數與鎖定（保留 lock_count 供退避記憶？此處一併清）。"""
+    """成功登入 → 清空該 key 的失敗計數與鎖定（連同鎖定列一併刪除）。"""
     row = LoginLock.query.filter_by(key=key).first()
     if row:
         db.session.delete(row)

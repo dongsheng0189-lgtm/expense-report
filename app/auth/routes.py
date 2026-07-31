@@ -104,7 +104,7 @@ def _candidate_users():
 def verify():
     key = attempt_key()
     if check_locked(key) is not None:
-        return jsonify(status="too_many_attempts", message="嘗試過多，請 30 分鐘後再試"), 429
+        return jsonify(status="too_many_attempts", message="嘗試過多，暫時無法使用"), 429
 
     data = request.get_json(silent=True) or {}
     password = str(data.get("password") or "")
@@ -173,7 +173,7 @@ def reverify():
         return jsonify(status="not_logged_in"), 401
     key = attempt_key()
     if check_locked(key) is not None:
-        return jsonify(status="too_many_attempts", message="嘗試過多，請 30 分鐘後再試"), 429
+        return jsonify(status="too_many_attempts", message="嘗試過多，暫時無法使用"), 429
     data = request.get_json(silent=True) or {}
     password = str(data.get("password") or "")
     if not user.check_password(password):

@@ -39,7 +39,8 @@ def _now():
 def test_overview_lists_active_locks_events_and_unack(app):
     ids = _base(app)
     with app.app_context():
-        # 一個仍鎖定的 lock、一個已到期的（不該列入 active）
+        # 2026-07-31：永久鎖語意——locked_until 只是「鎖定於此時」的標記，不再是到期時間，
+        # 所以無論標記時間是未來或過去，只要非 None 就代表仍鎖定中（解鎖只能靠經理刪除該列）。
         db.session.add(LoginLock(key="dev1|1.1.1.1", lock_count=1,
                                  locked_until=_now() + timedelta(minutes=20)))
         db.session.add(LoginLock(key="dev2|2.2.2.2", lock_count=1,
@@ -52,7 +53,7 @@ def test_overview_lists_active_locks_events_and_unack(app):
     body = r.get_json()
     assert body["status"] == "ok"
     keys = [l["device_uid"] + "|" + l["ip"] for l in body["active_locks"]]
-    assert "dev1|1.1.1.1" in keys and "dev2|2.2.2.2" not in keys
+    assert "dev1|1.1.1.1" in keys and "dev2|2.2.2.2" in keys
     assert body["unack_count"] == 1
     assert len(body["events"]) == 1
     # 資安頁版本號：只走這支已認證的 super_admin API
