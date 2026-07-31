@@ -63,3 +63,30 @@ def test_create_with_valid_face_creates_user_with_encoding(app, monkeypatch):
     with app.app_context():
         u = User.query.filter_by(name="新員工").first()
         assert u is not None and u.face_encoding is not None
+
+
+def test_approve_device_new_user_requires_face(app):
+    with app.app_context():
+        pend = Device(client_uid="devPend", store_id=None, is_approved=False)
+        db.session.add(pend); db.session.commit()
+        pend_id = pend.id
+    r = _c(app).post(f"/admin/devices/{pend_id}/approve",
+                     json={"new_user": {"name": "無臉員工", "password": "222222", "role": "employee", "store_id": app._store}})
+    assert r.status_code == 400 and r.get_json()["status"] == "face_required"
+    with app.app_context():
+        assert User.query.filter_by(name="無臉員工").first() is None
+
+
+def test_approve_device_new_user_with_face_stores_encoding(app, monkeypatch):
+    monkeypatch.setattr("app.admin.routes.encode_face_async", lambda *_a, **_k: np.zeros(128))
+    with app.app_context():
+        pend = Device(client_uid="devPend2", store_id=None, is_approved=False)
+        db.session.add(pend); db.session.commit()
+        pend_id = pend.id
+    r = _c(app).post(f"/admin/devices/{pend_id}/approve",
+                     json={"new_user": {"name": "有臉員工", "password": "222222", "role": "employee",
+                                        "store_id": app._store, "face_image": "data:x"}})
+    assert r.status_code == 200 and r.get_json()["status"] == "ok"
+    with app.app_context():
+        u = User.query.filter_by(name="有臉員工").first()
+        assert u is not None and u.face_encoding is not None

@@ -140,11 +140,7 @@ def create_user():
     if actor.role == "manager":
         if role != "employee" or store_id != actor.store_id:
             return jsonify(status="error", message="forbidden"), 403
-    # 角色↔店別不變式：會計/經理不綁店（強制 null）；員工/主管需有店。
-    if role in ("accountant", "super_admin"):
-        store_id = None
-    elif store_id is None:
-        return jsonify(status="error", message="store required"), 400
+    # 店別與角色脫鉤：store_id 依傳入（None 允許），不因角色強制。
 
     # 建帳號必須錄臉（帳號皆需臉登入；REQUIRE_FACE_ON_CREATE prod 預設開）。有臉則當場驗到臉
     # 才連同編碼一起建立（原子）；沒臉且要求開啟則拒絕，不建立無臉帳號。
@@ -288,8 +284,6 @@ def set_user_role(user_id):
         if others == 0:
             return jsonify(status="error", message="cannot demote last super_admin"), 400
     target.role = role
-    if role in ("accountant", "super_admin"):
-        target.store_id = None   # 會計/經理不綁店
     db.session.commit()
     return jsonify(status="ok")
 
@@ -384,7 +378,6 @@ def approve_device(device_id):
         return jsonify(status="error", message="invalid new_user"), 400
 
     resolved_store_id = None
-    store_required = True   # 裝置預設需綁一家店；會計/經理(跨店角色)帳號＝認證用、裝置不綁店
 
     if new_user:
         name = (new_user.get("name") or "").strip()
@@ -398,20 +391,35 @@ def approve_device(device_id):
             if role != "employee":
                 return jsonify(status="error", message="forbidden"), 403
             resolved_store_id = actor.store_id
-        elif role in ("accountant", "super_admin"):   # super_admin 建跨店角色：帳號與裝置皆不綁店
-            resolved_store_id = None
-            store_required = False
-        else:  # super_admin 建員工/主管：需綁店
-            try:
-                resolved_store_id = int(new_user.get("store_id"))
-            except (TypeError, ValueError):
-                return jsonify(status="error", message="invalid store_id"), 400
-            if db.session.get(Store, resolved_store_id) is None:
-                return jsonify(status="error", message="store not found"), 400
+        else:  # super_admin：店別自由（不選店/None 允許，有值則驗證）
+            raw = new_user.get("store_id")
+            if raw is not None and raw != "":
+                try:
+                    resolved_store_id = int(raw)
+                except (TypeError, ValueError):
+                    return jsonify(status="error", message="invalid store_id"), 400
+                if db.session.get(Store, resolved_store_id) is None:
+                    return jsonify(status="error", message="store not found"), 400
         if not is_valid_pin(password):
             return jsonify(status="error", message="pin must be 6 digits"), 400
+        # 建帳號必須錄臉（與 create_user 一致；base64/current_app/encode_face_async 該檔已 import）
+        face_image = new_user.get("face_image")
+        encoding = None
+        if face_image:
+            try:
+                img_bytes = base64.b64decode(str(face_image).split(",")[-1])
+            except Exception:
+                img_bytes = b""
+            encoding = encode_face_async(img_bytes)
+            if encoding is None:
+                return jsonify(status="face_not_found", message="未偵測到人臉，請重新錄臉"), 400
+        elif current_app.config.get("REQUIRE_FACE_ON_CREATE", True):
+            return jsonify(status="face_required", message="必須先錄臉才能建立帳號"), 400
         u = User(name=name, role=role, store_id=resolved_store_id)
         u.set_password(password)
+        if encoding is not None:
+            import numpy as np
+            u.face_encoding = np.asarray(encoding, dtype=np.float64).tobytes()
         db.session.add(u); db.session.flush()
         bound_user_id = u.id
 
@@ -426,23 +434,9 @@ def approve_device(device_id):
         if not _manages(actor, target):
             return jsonify(status="error", message="forbidden"), 403
         resolved_store_id = target.store_id
-        if target.role in ("accountant", "super_admin"):   # 綁跨店角色帳號：裝置不綁店
-            store_required = False
 
     else:
-        # 裸核准（不換新機也不換帳號）：無帳號可判跨店，裝置歸屬仍需明確指派
-        if actor.role == "manager":
-            resolved_store_id = actor.store_id
-        else:  # super_admin
-            try:
-                resolved_store_id = int(data.get("store_id"))
-            except (TypeError, ValueError):
-                return jsonify(status="error", message="store_id required"), 400
-            if db.session.get(Store, resolved_store_id) is None:
-                return jsonify(status="error", message="store not found"), 400
-
-    if store_required and resolved_store_id is None:
-        return jsonify(status="error", message="store could not be resolved"), 400
+        return jsonify(status="error", message="nothing to approve"), 400
 
     if bound_user_id is not None:
         # 換機：撤該 user 其他已核准裝置（撤舊發新）

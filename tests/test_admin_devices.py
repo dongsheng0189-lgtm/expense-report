@@ -100,7 +100,8 @@ def test_manager_claims_unassigned_pending_device(app):
         assert emp.store_id == ids["a"]
 
 
-def test_super_admin_approve_requires_store(app):
+def test_super_admin_approve_bare_rejected(app):
+    # 裸核准（不換新機也不換帳號，僅給 store_id）已移除：無 new_user/bound_user_id 一律 400。
     ids = _base(app)
     with app.app_context():
         pend = Device(client_uid="saPendingBare", store_id=None)
@@ -109,15 +110,17 @@ def test_super_admin_approve_requires_store(app):
     c = _login_as(app, ids["sa"], uid="devSA")
     r = c.post(f"/admin/devices/{pend_id}/approve", json={})
     assert r.status_code == 400
+    assert r.get_json()["message"] == "nothing to approve"
     with app.app_context():
         assert db.session.get(Device, pend_id).is_approved is False
 
     r2 = c.post(f"/admin/devices/{pend_id}/approve", json={"store_id": ids["a"]})
-    assert r2.get_json()["status"] == "ok"
+    assert r2.status_code == 400
+    assert r2.get_json()["message"] == "nothing to approve"
     with app.app_context():
         d = db.session.get(Device, pend_id)
-        assert d.is_approved is True
-        assert d.store_id == ids["a"]
+        assert d.is_approved is False
+        assert d.store_id is None
 
 
 def test_approve_with_new_account_binds_user(app):
