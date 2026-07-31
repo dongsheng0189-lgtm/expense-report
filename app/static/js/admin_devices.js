@@ -2,6 +2,7 @@ import {
   isValidPin, deviceStatusLabel, sortPendingFirst, roleLabel, escapeHtml,
 } from './admin_util.js';
 import { formatDateTimeTW } from './audit_util.js';
+import { Camera } from './camera.js';
 
 export function renderDevices(container, ctx) {
   const { identity, storeId, stores, api } = ctx;
@@ -15,7 +16,7 @@ export function renderDevices(container, ctx) {
 
   async function loadUsers() {
     try {
-      const { status, data } = await api.getUsers(isSuper ? storeId : undefined);
+      const { status, data } = await api.getUsers(isSuper ? null : undefined);
       if (status === 200 && data.status === 'ok') return data.users;
     } catch (e) { /* ignore */ }
     return [];
@@ -75,8 +76,16 @@ export function renderDevices(container, ctx) {
   }
 
   function showApprove(did, users) {
-    const userOpts = users.map((u) => `<option value="${u.id}">${escapeHtml(u.name)}（${roleLabel(u.role)}）</option>`).join('');
-    const storeOpts = stores.map((s) => `<option value="${s.id}">${escapeHtml(s.name)}</option>`).join('');
+    const roleOpts = '<option value="employee">員工</option><option value="manager">主管</option><option value="accountant">會計</option><option value="super_admin">經理</option>';
+    const storeOptsCode = stores.map((s) => `<option value="${s.id}">${escapeHtml(s.code)}</option>`).join('');
+    const ownCode = (stores.find((s) => s.id === identity.store_id) || {}).code || '';
+    const bindUserOpts = (list) => (list.map((u) => `<option value="${u.id}">${escapeHtml(u.name)}（${roleLabel(u.role)}）</option>`).join('') || '<option value="">（無可綁定使用者）</option>');
+    const bindStoreFilter = isSuper
+      ? `<select class="wk-select" id="ap-bind-store"><option value="" selected>全部店</option>${storeOptsCode}</select>`
+      : '';
+    const newStoreSel = isSuper
+      ? `<select class="wk-select" id="ap-nu-store"><option value="" selected>不選店</option>${storeOptsCode}</select>`
+      : `<select class="wk-select" id="ap-nu-store" disabled><option value="${identity.store_id}">${escapeHtml(ownCode)}</option></select>`;
     const bd = document.createElement('div');
     bd.className = 'wk-modal-backdrop open';
     bd.innerHTML = `<div class="wk-modal" role="dialog" aria-modal="true">
@@ -84,40 +93,64 @@ export function renderDevices(container, ctx) {
         <button class="wk-modal-x" type="button" aria-label="關閉">×</button></div>
       <div class="wk-modal-body" style="display:flex;flex-direction:column;gap:10px;">
         <label><input type="radio" name="ap-mode" value="bind" checked> 綁到現有使用者</label>
-        <select class="wk-select" id="ap-bind">${userOpts || '<option value="">（無可綁定使用者）</option>'}</select>
+        ${bindStoreFilter}
+        <select class="wk-select" id="ap-bind">${bindUserOpts(users)}</select>
         <label><input type="radio" name="ap-mode" value="new"> 建新帳號並綁定</label>
         <div class="wk-toolbar-row">
           <input class="wk-input" type="text" id="ap-nu-name" placeholder="姓名" autocomplete="off">
           <input class="wk-input" type="password" id="ap-nu-pw" placeholder="6位密碼" inputmode="numeric" maxlength="6" autocomplete="off">
-          ${isSuper ? `<select class="wk-select" id="ap-nu-role"><option value="employee">員工</option><option value="manager">主管</option><option value="accountant">會計</option><option value="super_admin">經理</option></select><select class="wk-select" id="ap-nu-store">${storeOpts}</select>` : `<input type="hidden" id="ap-nu-role" value="employee">`}
+          ${isSuper ? `<select class="wk-select" id="ap-nu-role">${roleOpts}</select>` : '<input type="hidden" id="ap-nu-role" value="employee">'}
+          ${newStoreSel}
+          <button class="wk-btn wk-btn-secondary" id="ap-nu-cap" type="button">錄臉</button>
+          <span class="ap-face-status" id="ap-nu-cap-status" style="color:#888;">未錄臉（必填）</span>
         </div>
-        ${isSuper
-          ? `<label><input type="radio" name="ap-mode" value="bare"> 裸核准（僅指派店）</label><select class="wk-select" id="ap-bare-store">${storeOpts}</select>`
-          : `<label><input type="radio" name="ap-mode" value="bare"> 裸核准（歸本店）</label>`}
+        <video id="ap-nu-video" autoplay playsinline muted class="ap-video" style="display:none;"></video>
+        <canvas id="ap-nu-canvas" style="display:none;"></canvas>
       </div>
       <div class="wk-modal-foot">
         <button class="wk-btn wk-btn-secondary" id="ap-cancel" type="button">取消</button>
         <button class="wk-btn wk-btn-primary" id="ap-confirm" type="button">確認核准</button>
       </div></div>`;
     document.body.appendChild(bd);
+    const cam = new Camera(bd.querySelector('#ap-nu-video'), bd.querySelector('#ap-nu-canvas'));
+    let pendingFace = null;
     const onKey = (e) => { if (e.key === 'Escape') close(); };
-    const close = () => { bd.remove(); document.removeEventListener('keydown', onKey); };
+    const close = () => { cam.stop(); bd.remove(); document.removeEventListener('keydown', onKey); };
     document.addEventListener('keydown', onKey);
     bd.addEventListener('click', (e) => { if (e.target === bd) close(); });
     bd.querySelector('.wk-modal-x').addEventListener('click', close);
     bd.querySelector('#ap-cancel').addEventListener('click', close);
     const pw = bd.querySelector('#ap-nu-pw');
     pw.addEventListener('input', () => { pw.value = pw.value.replace(/\D/g, '').slice(0, 6); });
-    const roleSel = bd.querySelector('#ap-nu-role');
-    const storeSel = bd.querySelector('#ap-nu-store');
-    if (roleSel && storeSel && roleSel.tagName === 'SELECT') {
-      const sync = () => { storeSel.style.display = (roleSel.value === 'accountant' || roleSel.value === 'super_admin') ? 'none' : ''; };
-      roleSel.addEventListener('change', sync); sync();
+    // 建新帳號錄臉（兩段式：開相機→拍攝；影像不落地、擷取後即關）
+    const capBtn = bd.querySelector('#ap-nu-cap');
+    const capSt = bd.querySelector('#ap-nu-cap-status');
+    const vid = bd.querySelector('#ap-nu-video');
+    capBtn.addEventListener('click', async () => {
+      if (!cam.isRecording) {
+        try { await cam.start(); vid.style.display = 'block'; capBtn.textContent = '拍攝';
+          capSt.textContent = '對準鏡頭後按「拍攝」'; capSt.style.color = '#888'; }
+        catch (e) { capSt.textContent = '無法開啟鏡頭'; capSt.style.color = '#c62828'; }
+        return;
+      }
+      pendingFace = cam.capture();
+      cam.stop(); vid.style.display = 'none';
+      capBtn.textContent = '重拍'; capSt.textContent = '✓ 已錄臉'; capSt.style.color = '#2e7d32';
+    });
+    const bindStoreSel = bd.querySelector('#ap-bind-store');
+    const bindSel = bd.querySelector('#ap-bind');
+    if (bindStoreSel) {
+      // 經理：綁定清單依店別過濾（全部店＝全部；選店＝該店；store_id=null 帳號僅全部店出現）
+      bindStoreSel.addEventListener('change', () => {
+        const sid = bindStoreSel.value;
+        const list = sid ? users.filter((u) => String(u.store_id) === sid) : users;
+        bindSel.innerHTML = bindUserOpts(list);
+      });
     }
-    bd.querySelector('#ap-confirm').addEventListener('click', () => confirmApprove(did, bd, close));
+    bd.querySelector('#ap-confirm').addEventListener('click', () => confirmApprove(did, bd, close, () => pendingFace));
   }
 
-  async function confirmApprove(did, panel, close) {
+  async function confirmApprove(did, panel, close, getFace) {
     const mode = panel.querySelector('input[name="ap-mode"]:checked').value;
     const btn = panel.querySelector('#ap-confirm');
     let payload = {};
@@ -131,15 +164,14 @@ export function renderDevices(container, ctx) {
       const role = panel.querySelector('#ap-nu-role').value;
       if (!name) { setMsg('請填姓名', false); return; }
       if (!isValidPin(p)) { setMsg('密碼需為 6 位數字', false); return; }
-      const nu = { name, password: p, role };
-      if (isSuper && role !== 'accountant' && role !== 'super_admin') {
-        const nuStore = panel.querySelector('#ap-nu-store');
-        nu.store_id = nuStore ? parseInt(nuStore.value, 10) : undefined;
+      const face = getFace ? getFace() : null;
+      if (!face) { setMsg('請先錄臉才能建立帳號', false); return; }
+      const nu = { name, password: p, role, face_image: face };
+      if (isSuper) {
+        const v = panel.querySelector('#ap-nu-store').value;
+        nu.store_id = v ? parseInt(v, 10) : null;   // 不選店 → null
       }
       payload = { new_user: nu };
-    } else if (mode === 'bare') {
-      const bareStore = panel.querySelector('#ap-bare-store');
-      payload = bareStore ? { store_id: parseInt(bareStore.value, 10) } : {};
     }
     if (btn) btn.disabled = true;
     try {
