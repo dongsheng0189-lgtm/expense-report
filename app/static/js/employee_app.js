@@ -21,10 +21,14 @@ export function showEmployeeApp(identity) {
           ${store ? `<span class="mb-store-badge">${escapeHtml(store)}</span>` : ''}
           <span><span class="mb-name">${escapeHtml(identity.name)}</span><span class="mb-sub">員工</span></span>
         </div>
+        <!-- 橫式拍攝選項暫停用（2026-07-31）：iOS 上「選橫式＋把手機實體轉橫」＝雙重旋轉，
+             導致快門收不到點擊；直式拍照正常。功能與 .mb-app.land 橫式 CSS 全部保留。
+             恢復方式＝移除本註解外框 + 取消下方「直橫切換」接線的註解。
         <div class="mb-orient" role="group" aria-label="拍攝方向">
           <button type="button" id="mb-opt-portrait" aria-pressed="true">直式</button>
           <button type="button" id="mb-opt-landscape" aria-pressed="false">橫式</button>
         </div>
+        -->
         <div class="mb-appbar-actions">
           <button class="mb-icon-btn" id="mb-reface" title="更新人臉" aria-label="更新人臉">🙂</button>
           <button class="mb-icon-btn" id="mb-logout" title="登出" aria-label="登出">⎋</button>
@@ -80,7 +84,9 @@ export function showEmployeeApp(identity) {
 
   document.querySelectorAll('.mb-tab').forEach((t) => t.addEventListener('click', () => showTab(t.dataset.tab)));
 
-  // 直橫切換：切 .land（Task 2 有橫式 CSS），停在當前 tab
+  // 直橫切換暫停用（2026-07-31）：橫式 UI 已隱藏（見上方 header 註解）；功能與 .mb-app.land CSS 保留。
+  // 恢復方式＝取消下列註解 + 恢復 header 的 .mb-orient 按鈕。
+  /*
   const setLand = (land) => {
     document.getElementById('mb-app').classList.toggle('land', land);
     document.getElementById('mb-opt-portrait').setAttribute('aria-pressed', String(!land));
@@ -88,6 +94,7 @@ export function showEmployeeApp(identity) {
   };
   document.getElementById('mb-opt-portrait').addEventListener('click', () => setLand(false));
   document.getElementById('mb-opt-landscape').addEventListener('click', () => setLand(true));
+  */
 
   // 登出
   document.getElementById('mb-logout').addEventListener('click', async () => {
