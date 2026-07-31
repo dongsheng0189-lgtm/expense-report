@@ -1,3 +1,9 @@
+# 只有會計會用的分類（GET /expenses/categories 對非 accountant 角色濾掉這兩個
+# level-2 項目——員工/主管拍單、稽核的分類選單不該出現。單一來源：
+# app/expenses/routes.py:categories() 引用這個常數，不另建第二份清單。
+# 見 docs/superpowers/specs/2026-07-31-accountant-reconcile-adjustments-design.md 問題③。
+ACCOUNTANT_ONLY_CATEGORIES = {"神秘彩金", "公關費"}
+
 # 會計科目（大類）→ 項目（細項）。來源：使用者 excel 0626 / spec 附錄 A。
 # 「特支」＝無子類的大類，放最上面、可直接選（categoryOptionsHtml 會渲染成可選 option）。
 CATEGORY_DATA = {

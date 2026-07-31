@@ -318,10 +318,16 @@ def no_receipt():
 
 @expense_bp.get("/categories")
 def categories():
+    from app.seeds.categories_data import ACCOUNTANT_ONLY_CATEGORIES
     user = current_user()
     if user is None:
         return jsonify(status="error", message="unauthenticated"), 401
     rows = Category.query.filter_by(active=True).order_by(Category.sort).all()
+    # 「神秘彩金」「公關費」只有會計會用：員工拍單、主管稽核、會計核銷都共用這支
+    # /expenses/categories，這裡單點過濾即涵蓋全部非會計端。不刪分類、不動 migration，
+    # 純角色過濾（spec 2026-07-31-accountant-reconcile-adjustments-design.md 問題③）。
+    if user.role != "accountant":
+        rows = [r for r in rows if not (r.level == 2 and r.name in ACCOUNTANT_ONLY_CATEGORIES)]
     children = {}
     for r in rows:
         if r.level == 2:
