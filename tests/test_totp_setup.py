@@ -67,3 +67,23 @@ def test_setup_reset_changes_secret(app_setup):
 def test_setup_non_accountant_400(app_setup):
     r = _sa_client(app_setup).post(f"/admin/users/{app_setup._emp}/totp/setup")
     assert r.status_code == 400
+
+
+class _BadKeyCfg(TestConfig):
+    # 有值但不是合法 Fernet 金鑰（不是 32 bytes url-safe base64）
+    TOTP_ENCRYPTION_KEY = "not-a-valid-fernet-key"
+
+
+def test_setup_invalid_encryption_key_returns_400_not_500():
+    app = create_app(_BadKeyCfg)
+    with app.app_context():
+        db.create_all()
+        s = Store(name="A", code="A"); db.session.add(s); db.session.commit()
+        sa = User(name="經理", role="super_admin"); sa.set_password("123456")
+        acc = User(name="會計A", role="accountant"); acc.set_password("123456")
+        db.session.add_all([sa, acc, Device(client_uid="dev1", store_id=s.id, is_approved=True)])
+        db.session.commit()
+        app._sa, app._acc = sa.id, acc.id
+    r = _sa_client(app).post(f"/admin/users/{app._acc}/totp/setup")
+    assert r.status_code == 400
+    assert r.get_json()["status"] == "error"

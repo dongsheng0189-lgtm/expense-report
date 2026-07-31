@@ -320,7 +320,11 @@ def setup_totp(uid):
     if target.role != "accountant":
         return jsonify(status="error", message="僅會計可設定驗證器"), 400
     secret = new_secret()
-    target.totp_secret_enc = encrypt_secret(secret)
+    try:
+        target.totp_secret_enc = encrypt_secret(secret)
+    except ValueError:
+        db.session.rollback()
+        return jsonify(status="error", message="TOTP 金鑰設定錯誤"), 400
     db.session.commit()
     uri = provisioning_uri(secret, target.name)
     return jsonify(status="ok", provisioning_uri=uri, qr=qr_data_uri(uri))

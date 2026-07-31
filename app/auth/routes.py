@@ -183,7 +183,10 @@ def verify_totp():
 
     if not totp_enabled():
         return _fail("wrong_password")            # 中性：視同無可驗
-    cands = [u for u in User.query.filter_by(role="accountant").all()
+    cands = [u for u in User.query.filter(
+                User.role == "accountant",
+                User.active.is_(True),
+                User.deleted_at.is_(None)).all()
              if u.totp_secret_enc and u.check_password(password)]
     if not cands:
         return _fail("wrong_password")
