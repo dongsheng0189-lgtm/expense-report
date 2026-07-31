@@ -42,7 +42,7 @@ def _get_or_create_locked(key):
     row = LoginLock.query.filter_by(key=key).with_for_update().first()
     if row is not None:
         return row
-    row = LoginLock(key=key, fail_count=0, lock_count=0)
+    row = LoginLock(key=key, fail_count=0)
     db.session.add(row)
     try:
         db.session.flush()
@@ -79,7 +79,6 @@ def record_failure(key, detail=""):
 
     just_locked = False
     if row.fail_count >= max_fails:
-        row.lock_count += 1
         # 2026-07-31：永久鎖，移除指數退避——locked_until 只作「鎖定於此時」的標記。
         row.locked_until = now
         row.window_start = None

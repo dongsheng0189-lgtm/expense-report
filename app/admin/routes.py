@@ -525,7 +525,7 @@ def security_overview():
         dev = devices_by_uid.get(uid)
         active.append({
             "id": r.id, "device_uid": uid, "ip": ip,
-            "locked_until": lu.isoformat(), "lock_count": r.lock_count,
+            "locked_until": lu.isoformat(),
             "fail_count": r.fail_count, "device_id": dev.id if dev else None,
         })
     active.sort(key=lambda x: x["locked_until"], reverse=True)

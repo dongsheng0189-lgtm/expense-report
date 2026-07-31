@@ -11,7 +11,6 @@ class _Cfg:
     SQLALCHEMY_DATABASE_URI = "sqlite:///:memory:"
     LOGIN_MAX_FAILS = 5
     LOGIN_FAIL_WINDOW_SECONDS = 600
-    LOGIN_LOCK_SECONDS = 1800
 
 
 @pytest.fixture
@@ -78,7 +77,6 @@ def test_no_backoff_locked_until_is_now_not_offset(app):
             lockout.record_failure(k, "x")
         after = datetime.now(timezone.utc)
         row = LoginLock.query.filter_by(key=k).first()
-        assert row.lock_count == 1
         lu = row.locked_until
         if lu.tzinfo is None:
             lu = lu.replace(tzinfo=timezone.utc)
@@ -160,13 +158,11 @@ def test_record_failure_noop_when_already_locked(app):
         for _ in range(5):
             record_failure(k, "x")  # 第 5 次觸鎖：lock_count=1、事件=1、fail_count 歸 0
         row = LoginLock.query.filter_by(key=k).first()
-        assert row.lock_count == 1
         assert row.fail_count == 0
         assert SecurityEvent.query.filter_by(event_type="login_lockout").count() == 1
         # 鎖定中再呼叫（模擬 TOCTOU 併發漏過 check_locked）→ noop、不二度觸鎖
         assert record_failure(k, "x") is False
         row = LoginLock.query.filter_by(key=k).first()
-        assert row.lock_count == 1
         assert row.fail_count == 0
         assert SecurityEvent.query.filter_by(event_type="login_lockout").count() == 1
 

@@ -10,8 +10,7 @@ class LoginLock(db.Model):
     key = db.Column(db.String(200), unique=True, nullable=False, index=True)
     fail_count = db.Column(db.Integer, nullable=False, default=0)
     window_start = db.Column(db.DateTime, nullable=True)      # 目前失敗窗起點
-    locked_until = db.Column(db.DateTime, nullable=True)       # 鎖到何時（UTC）
-    lock_count = db.Column(db.Integer, nullable=False, default=0)  # 退避層級
+    locked_until = db.Column(db.DateTime, nullable=True)       # 有值＝永久鎖定中的標記（鎖定於此時，UTC）；需經理解鎖
     updated_at = db.Column(
         db.DateTime, nullable=False, default=lambda: datetime.now(timezone.utc)
     )

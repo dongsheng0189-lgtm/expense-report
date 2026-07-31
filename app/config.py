@@ -95,7 +95,7 @@ class Config:
     # 登入鎖定：連續失敗門檻/窗口/鎖定秒數（指數退避重犯加倍）。
     LOGIN_MAX_FAILS = int(os.environ.get("LOGIN_MAX_FAILS", "5"))
     LOGIN_FAIL_WINDOW_SECONDS = int(os.environ.get("LOGIN_FAIL_WINDOW_SECONDS", "600"))   # 10 分鐘
-    LOGIN_LOCK_SECONDS = int(os.environ.get("LOGIN_LOCK_SECONDS", "1800"))                # 30 分鐘
+    # 2026-07-31：登入鎖改永久（只有經理解鎖），移除原 LOGIN_LOCK_SECONDS 自動解時長
 
     # 重驗鎖：閒置超過此秒數即需重驗 PIN（<閒置完全登出 1800）。
     REAUTH_LOCK_SECONDS = int(os.environ.get("REAUTH_LOCK_SECONDS", "300"))

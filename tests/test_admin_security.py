@@ -41,10 +41,8 @@ def test_overview_lists_active_locks_events_and_unack(app):
     with app.app_context():
         # 2026-07-31：永久鎖語意——locked_until 只是「鎖定於此時」的標記，不再是到期時間，
         # 所以無論標記時間是未來或過去，只要非 None 就代表仍鎖定中（解鎖只能靠經理刪除該列）。
-        db.session.add(LoginLock(key="dev1|1.1.1.1", lock_count=1,
-                                 locked_until=_now() + timedelta(minutes=20)))
-        db.session.add(LoginLock(key="dev2|2.2.2.2", lock_count=1,
-                                 locked_until=_now() - timedelta(minutes=5)))
+        db.session.add(LoginLock(key="dev1|1.1.1.1",                                 locked_until=_now() + timedelta(minutes=20)))
+        db.session.add(LoginLock(key="dev2|2.2.2.2",                                 locked_until=_now() - timedelta(minutes=5)))
         db.session.add(SecurityEvent(event_type="login_lockout", detail="e1"))
         db.session.commit()
     c = _login_as(app, ids["sa"])
@@ -87,8 +85,7 @@ def test_ack_marks_all_unread(app):
 def test_unlock_deletes_lock(app):
     ids = _base(app)
     with app.app_context():
-        db.session.add(LoginLock(key="devX|9.9.9.9", lock_count=1,
-                                 locked_until=_now() + timedelta(minutes=20)))
+        db.session.add(LoginLock(key="devX|9.9.9.9",                                 locked_until=_now() + timedelta(minutes=20)))
         db.session.commit()
         lid = LoginLock.query.filter_by(key="devX|9.9.9.9").first().id
     c = _login_as(app, ids["sa"])
@@ -110,8 +107,7 @@ def test_block_device_revokes(app):
     with app.app_context():
         d = Device(client_uid="devLost", is_approved=True)
         db.session.add(d); db.session.commit()
-        db.session.add(LoginLock(key="devLost|8.8.8.8", lock_count=1,
-                                 locked_until=_now() + timedelta(minutes=20)))
+        db.session.add(LoginLock(key="devLost|8.8.8.8",                                 locked_until=_now() + timedelta(minutes=20)))
         db.session.commit()
         lid = LoginLock.query.filter_by(key="devLost|8.8.8.8").first().id
     c = _login_as(app, ids["sa"])
@@ -124,8 +120,7 @@ def test_block_device_revokes(app):
 def test_block_device_400_when_no_device(app):
     ids = _base(app)
     with app.app_context():
-        db.session.add(LoginLock(key="-|7.7.7.7", lock_count=1,
-                                 locked_until=_now() + timedelta(minutes=20)))
+        db.session.add(LoginLock(key="-|7.7.7.7",                                 locked_until=_now() + timedelta(minutes=20)))
         db.session.commit()
         lid = LoginLock.query.filter_by(key="-|7.7.7.7").first().id
     c = _login_as(app, ids["sa"])
