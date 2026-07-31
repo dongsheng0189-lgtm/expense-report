@@ -305,6 +305,27 @@ def change_own_password():
     return jsonify(status="ok")
 
 
+@admin_bp.post("/users/<int:uid>/totp/setup")
+@role_required("super_admin")
+def setup_totp(uid):
+    """經理設定/重設會計 Authenticator：產新密鑰、Fernet 加密覆蓋(重設即換新、舊碼失效)，
+    明碼 base32 只在這次回應的 provisioning_uri/QR 出現，不落 DB。"""
+    from app.security.totp_crypto import totp_enabled, encrypt_secret
+    from app.security.totp_service import new_secret, provisioning_uri, qr_data_uri
+    if not totp_enabled():
+        return jsonify(status="error", message="TOTP 未啟用（伺服器未設金鑰）"), 400
+    target = db.session.get(User, uid)
+    if target is None:
+        return jsonify(status="error", message="user not found"), 404
+    if target.role != "accountant":
+        return jsonify(status="error", message="僅會計可設定驗證器"), 400
+    secret = new_secret()
+    target.totp_secret_enc = encrypt_secret(secret)
+    db.session.commit()
+    uri = provisioning_uri(secret, target.name)
+    return jsonify(status="ok", provisioning_uri=uri, qr=qr_data_uri(uri))
+
+
 def _visible_device_query(actor, store_id_filter=None):
     if actor.role == "manager":
         return (
