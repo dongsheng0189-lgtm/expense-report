@@ -46,12 +46,11 @@ export function renderAccounts(container, ctx) {
     }
     // 店欄：經理可改任何人；主管可改本店員工＋自己（後端 _manages / 自己 把關）。目標店任選。
     function storeCell(u) {
-      if (u.role === 'accountant' || u.role === 'super_admin') return '無';   // 跨店角色不綁店
-      const canEdit = isSuper || u.role === 'employee' || u.id === identity.id;
-      if (!canEdit) {
+      if (!isSuper) {
+        // 主管：店別只讀（鎖本店），顯示店碼
         return escapeHtml(u.store_id != null ? String(storeMap[u.store_id] || u.store_id) : '—');
       }
-      const nullOpt = isSuper ? `<option value=""${u.store_id == null ? ' selected' : ''}>（無）</option>` : '';
+      const nullOpt = `<option value=""${u.store_id == null ? ' selected' : ''}>不選店</option>`;
       const opts = stores.map((s) =>
         `<option value="${s.id}"${s.id === u.store_id ? ' selected' : ''}>${escapeHtml(s.code)}</option>`).join('');
       return `<select data-storesel="${u.id}">${nullOpt}${opts}</select>`;
@@ -210,11 +209,10 @@ export function renderAccounts(container, ctx) {
            <option value="super_admin">經理</option>
          </select>`
       : `<input type="hidden" id="acc-role" value="employee"><span>員工</span>`;
+    const ownCode = (stores.find((s) => s.id === identity.store_id) || {}).code || '';
     const storeSel = isSuper
-      ? `<select class="wk-select" id="acc-store">
-           ${stores.map((s) => `<option value="${s.id}">${escapeHtml(s.name)}</option>`).join('')}
-         </select>`
-      : '';
+      ? `<select class="wk-select" id="acc-store"><option value="" selected>不選店</option>${stores.map((s) => `<option value="${s.id}">${escapeHtml(s.code)}</option>`).join('')}</select>`
+      : `<select class="wk-select" id="acc-store" disabled><option value="${identity.store_id}">${escapeHtml(ownCode)}</option></select>`;
     createEl.innerHTML = `
       <div class="wk-card-body wk-toolbar-row">
         <input class="wk-input" type="text" id="acc-name" placeholder="姓名" autocomplete="off">
@@ -228,16 +226,6 @@ export function renderAccounts(container, ctx) {
     pw.addEventListener('input', () => { pw.value = pw.value.replace(/\D/g, '').slice(0, 6); });
     createEl.querySelector('#acc-cap').addEventListener('click', captureForCreate);
     createEl.querySelector('#acc-add').addEventListener('click', createUser);
-
-    const roleEl = createEl.querySelector('#acc-role');
-    const storeEl = createEl.querySelector('#acc-store');
-    if (isSuper && roleEl && storeEl) {
-      const syncStore = () => {
-        const noStore = roleEl.value === 'accountant' || roleEl.value === 'super_admin';
-        storeEl.style.display = noStore ? 'none' : '';
-      };
-      roleEl.addEventListener('change', syncStore); syncStore();
-    }
   }
 
   async function createUser() {
@@ -251,16 +239,12 @@ export function renderAccounts(container, ctx) {
     if (!pendingFace) { setMsg('請先錄臉才能建立帳號', false); return; }
     const payload = { name, password: pw, role, face_image: pendingFace };
     if (isSuper) {
-      const noStore = role === 'accountant' || role === 'super_admin';
-      if (!noStore) {
-        const storeEl = container.querySelector('#acc-store');
-        if (!storeEl || !storeEl.value) { setMsg('請選擇店別', false); return; }
-        payload.store_id = parseInt(storeEl.value, 10);
-      }
-      // 會計/經理不帶 store_id（後端強制 null）
+      const storeEl = container.querySelector('#acc-store');
+      const v = storeEl ? storeEl.value : '';
+      payload.store_id = v ? parseInt(v, 10) : null;   // 不選店 → null
     } else {
       payload.role = 'employee';
-      payload.store_id = identity.store_id; // 由 index 注入；缺則後端擋
+      payload.store_id = identity.store_id;
     }
     try {
       const { status, data } = await api.createUser(payload);
