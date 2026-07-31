@@ -8,9 +8,9 @@ export function renderAccounts(container, ctx) {
   const isSuper = identity.role === 'super_admin';
 
   container.innerHTML = `
-    <div id="acc-list">載入中…</div>
     <div class="wk-card" id="acc-create"></div>
     <div class="wk-msg" id="acc-msg"></div>
+    <div id="acc-list">載入中…</div>
     <video id="acc-video" autoplay playsinline muted class="ap-video" style="display:none;"></video>
     <canvas id="acc-canvas" style="display:none;"></canvas>`;
 
