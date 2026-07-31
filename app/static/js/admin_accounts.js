@@ -262,6 +262,18 @@ export function renderAccounts(container, ctx) {
     pw.addEventListener('input', () => { pw.value = pw.value.replace(/\D/g, '').slice(0, 6); });
     createEl.querySelector('#acc-cap').addEventListener('click', captureForCreate);
     createEl.querySelector('#acc-add').addEventListener('click', createUser);
+    // 會計改用驗證器(TOTP)、免錄臉：選會計時隱藏錄臉鈕、提示改「免錄臉」。
+    const roleEl = createEl.querySelector('#acc-role');
+    const capBtn = createEl.querySelector('#acc-cap');
+    const capStatus = createEl.querySelector('#acc-cap-status');
+    function syncFaceHint() {
+      const isAcct = roleEl && roleEl.value === 'accountant';
+      if (capBtn) capBtn.style.display = isAcct ? 'none' : '';
+      if (isAcct) { capStatus.textContent = '會計免錄臉（改用驗證器）'; capStatus.style.color = '#888'; }
+      else if (!pendingFace) { capStatus.textContent = '未錄臉（必填）'; capStatus.style.color = '#888'; }
+    }
+    if (roleEl && roleEl.tagName === 'SELECT') roleEl.addEventListener('change', syncFaceHint);
+    syncFaceHint();
   }
 
   async function createUser() {
@@ -271,9 +283,10 @@ export function renderAccounts(container, ctx) {
     const role = container.querySelector('#acc-role').value;
     if (!name) { setMsg('請填姓名', false); return; }
     if (!isValidPin(pw)) { setMsg('密碼需為 6 位數字', false); return; }
-    // 錄臉必填：帳號皆需臉登入，沒臉不建立（後端亦強制）。
-    if (!pendingFace) { setMsg('請先錄臉才能建立帳號', false); return; }
-    const payload = { name, password: pw, role, face_image: pendingFace };
+    // 錄臉必填（會計除外：會計改用驗證器 TOTP、免錄臉；後端 create_user 對會計同樣免臉）。
+    if (role !== 'accountant' && !pendingFace) { setMsg('請先錄臉才能建立帳號', false); return; }
+    const payload = { name, password: pw, role };
+    if (pendingFace) payload.face_image = pendingFace;
     if (isSuper) {
       const storeEl = container.querySelector('#acc-store');
       const v = storeEl ? storeEl.value : '';
