@@ -25,6 +25,7 @@ const ERR_MSG = {
   not_reconcilable: '狀態已變更，請重新整理',
   not_editable: '此單無法編輯',
   not_rejectable: '此單無法退回',
+  amount_not_editable: '主管核准單金額不可改，請退回給主管',
   // Task 17：期間篩選／挪期／提前封月／月結設定
   period_closed: '此期已封月',
   next_period_closed: '下一期已封月',
@@ -41,6 +42,21 @@ const ERR_MSG = {
 // 期間狀態 → 徽章文案（純函式，供測試）。
 export function periodBadge(status) {
   return { open: '進行中', closing: '寬限期', closed: '已封月' }[status] || status || '';
+}
+
+// spec 2026-07-31-accountant-reconcile-adjustments-design.md ①②：
+// manager_audited（=audited_at 有值，真的走過主管打勾）決定退回鈕顯示、金額欄是否唯讀。
+// 純函式（供測試），行內編輯狀態（audited/reconciled）判斷維持與 rowHtml 的 editable 一致。
+function isEditableStatus(item) {
+  return item.status === 'audited' || item.status === 'reconciled';
+}
+
+export function canReject(item) {
+  return isEditableStatus(item) && !!item.manager_audited;
+}
+
+export function isAmountLocked(item) {
+  return isEditableStatus(item) && !!item.manager_audited;
 }
 
 function errMsg(code) {
@@ -305,6 +321,10 @@ export async function showReconcilePanel(identity) {
   function rowHtml(e) {
     const editable = e.status === 'audited' || e.status === 'reconciled';
     const canApprove = e.status === 'audited';
+    // spec①②：manager_audited=false（會計自建單）不顯示退回鈕、金額欄可編輯；
+    // manager_audited=true（主管核准單）顯示退回鈕、金額欄唯讀（只有分類可改）。
+    const showReject = canReject(e);
+    const amountLocked = isAmountLocked(e);
     const thumb = e.thumb_url
       ? `<img src="${e.thumb_url}" loading="lazy" class="wk-rcp-thumb au-thumb" data-zoom="${e.image_url || ''}" alt="收據">`
       : '<span class="wk-rcp-none">—</span>';
@@ -323,12 +343,12 @@ export async function showReconcilePanel(identity) {
       <td><span class="wk-store-tag">${escapeHtml(e.store_code || e.store_name || '')}</span></td>
       <td>${editable ? `<select data-f="category">${categoryOptionsHtml(state.categories, e.category_id)}</select>` : escapeHtml(e.category_name || '')}</td>
       <td class="num${negative ? ' neg' : ''}">${editable
-        ? `<input value="${e.amount ?? ''}" inputmode="decimal" data-f="amount" class="wk-amt-input${negative ? ' neg' : ''}">`
+        ? `<input value="${e.amount ?? ''}" inputmode="decimal" data-f="amount" class="wk-amt-input${negative ? ' neg' : ''}"${amountLocked ? ' disabled title="主管核准單金額不可改，請退回給主管"' : ''}>`
         : fmtAmount(e.amount).text}</td>
       <td><div class="wk-lamp-cell">${lightLabel(e.light)}<span class="wk-status">${escapeHtml(STATUS_LABEL[e.status] || e.status)}</span>${rejectInfo}${resubmitBadge}</div></td>
       <td class="rc-rowbtns">
         ${canApprove ? '<button class="wk-btn wk-btn-sm wk-btn-primary" data-act="approve" type="button">核銷</button>' : ''}
-        ${editable ? '<button class="wk-btn wk-btn-sm wk-btn-secondary" data-act="reject" type="button">退回</button>' : ''}
+        ${showReject ? '<button class="wk-btn wk-btn-sm wk-btn-secondary" data-act="reject" type="button">退回</button>' : ''}
         ${(e.status === 'audited' || e.status === 'rejected') ? '<button class="wk-btn wk-btn-sm wk-btn-ghost" data-act="movenext" type="button">挪下期</button>' : ''}
         <div class="pd-row-err" data-f="err"></div>
       </td>
@@ -463,7 +483,9 @@ export async function showReconcilePanel(identity) {
           }
         } catch (e) { err.textContent = '分類儲存失敗，請重試'; }
       });
-      if (amt) {
+      // amt 存在但 disabled（主管核准單金額鎖，見 rowHtml 的 amountLocked）：不掛
+      // input/blur 監聽——disabled 欄位本來就不會被 focus/編輯，這裡是防呆保險。
+      if (amt && !amt.disabled) {
         amt.addEventListener('input', () => {
           const parsed = parseAmountInput(amt.value);
           amt.classList.toggle('neg', parsed.valid && parsed.value < 0);

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fmtAmount, groupTotals, applyAmountEdit, showResubmitBadge, periodBadge } from '../../app/static/js/reconcile.js';
+import { fmtAmount, groupTotals, applyAmountEdit, showResubmitBadge, periodBadge, canReject, isAmountLocked } from '../../app/static/js/reconcile.js';
 import { parseAmountInput } from '../../app/static/js/expenses_util.js';
 
 test('負數帶 negative 旗標', () => {
@@ -149,4 +149,36 @@ test('period badge labels', () => {
 
 test('period badge：未知狀態原樣回傳（防呆，不吃掉錯誤）', () => {
   assert.equal(periodBadge('weird'), 'weird');
+});
+
+// spec 2026-07-31-accountant-reconcile-adjustments-design.md ①②：
+// manager_audited（audited_at 有值）決定退回鈕顯示、金額欄是否唯讀。
+
+test('canReject：manager_audited + audited → 顯示退回鈕', () => {
+  assert.equal(canReject({ status: 'audited', manager_audited: true }), true);
+});
+
+test('canReject：manager_audited + reconciled → 顯示退回鈕', () => {
+  assert.equal(canReject({ status: 'reconciled', manager_audited: true }), true);
+});
+
+test('canReject：自建單（manager_audited=false）→ 不顯示退回鈕', () => {
+  assert.equal(canReject({ status: 'reconciled', manager_audited: false }), false);
+});
+
+test('canReject：非行內可編輯狀態（rejected）→ 不顯示退回鈕（即便 manager_audited）', () => {
+  assert.equal(canReject({ status: 'rejected', manager_audited: true }), false);
+});
+
+test('isAmountLocked：主管核准單（manager_audited=true）→ 金額鎖', () => {
+  assert.equal(isAmountLocked({ status: 'audited', manager_audited: true }), true);
+  assert.equal(isAmountLocked({ status: 'reconciled', manager_audited: true }), true);
+});
+
+test('isAmountLocked：自建單（manager_audited=false）→ 金額可編輯', () => {
+  assert.equal(isAmountLocked({ status: 'reconciled', manager_audited: false }), false);
+});
+
+test('isAmountLocked：非行內可編輯狀態 → 不鎖（本來就不算可編輯欄位）', () => {
+  assert.equal(isAmountLocked({ status: 'submitted', manager_audited: true }), false);
 });
