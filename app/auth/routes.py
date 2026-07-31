@@ -92,8 +92,11 @@ def bootstrap():
 def _candidate_users():
     """公務機模式：裝置一經核准（由 device gate 保證），任一在職帳號皆為登入候選，
     不再受裝置所屬店別限制。登入以密碼先過濾、再用人臉在密碼吻合者中找最接近的帳號；
-    帳號之間以密碼區分（同密碼且同臉才會判為撞臉 ambiguous）。"""
-    return User.query.filter(User.active.is_(True), User.deleted_at.is_(None)).all()
+    帳號之間以密碼區分（同密碼且同臉才會判為撞臉 ambiguous）。
+    會計排除在外：會計改走 TOTP（見 /auth/verify-totp），一般 PIN+臉這路對會計不生效。"""
+    return User.query.filter(
+        User.active.is_(True), User.deleted_at.is_(None), User.role != "accountant"
+    ).all()
 
 
 @auth_bp.post("/verify")
@@ -155,6 +158,49 @@ def verify():
         role=matched.role,
         store_id=matched.store_id,
     )
+
+
+@auth_bp.post("/verify-totp")
+@limiter.limit(
+    "20 per minute",
+    exempt_when=lambda: current_app.config.get("TESTING"),
+)
+def verify_totp():
+    """會計專屬登入：PIN + Authenticator 動態碼（無臉）。密鑰全程加密，僅在記憶體解密驗碼。"""
+    from app.security.totp_crypto import totp_enabled, decrypt_secret
+    from app.security.totp_service import verify_code
+
+    key = attempt_key()
+    if check_locked(key) is not None:
+        return jsonify(status="too_many_attempts", message="嘗試過多，暫時無法使用"), 429
+    data = request.get_json(silent=True) or {}
+    password = str(data.get("password") or "")
+    code = str(data.get("code") or "")
+
+    def _fail(status):
+        record_failure(key, status)
+        return jsonify(status=status)
+
+    if not totp_enabled():
+        return _fail("wrong_password")            # 中性：視同無可驗
+    cands = [u for u in User.query.filter_by(role="accountant").all()
+             if u.totp_secret_enc and u.check_password(password)]
+    if not cands:
+        return _fail("wrong_password")
+    matched = None
+    for u in cands:
+        try:
+            if verify_code(decrypt_secret(u.totp_secret_enc), code):
+                matched = u
+                break
+        except Exception:
+            continue
+    if matched is None:
+        return _fail("code_mismatch")
+    clear_attempts(key)
+    login(matched)
+    return jsonify(status="ok", id=matched.id, name=matched.name,
+                   role=matched.role, store_id=matched.store_id)
 
 
 @auth_bp.post("/reverify")
