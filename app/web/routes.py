@@ -17,6 +17,11 @@ def _secret_hash():
     return hashlib.sha256(code.encode("utf-8")).hexdigest()
 
 
+def _accountant_secret_hash():
+    code = current_app.config["ACCOUNTANT_TRIGGER_CODE"]
+    return hashlib.sha256(code.encode("utf-8")).hexdigest()
+
+
 @web_bp.get("/")
 def index():
     identity = None
@@ -30,11 +35,13 @@ def index():
     device_uid = (request.cookies.get(UID_COOKIE_NAME) or "").strip() or None
     approved = is_device_authorized(device_uid)
     secret_hash = _secret_hash() if (seed or approved) else None
+    accountant_secret_hash = _accountant_secret_hash() if (seed or approved) else None
 
     return render_template(
         "index.html",
         seed_mode=seed,
         secret_hash=secret_hash,
+        accountant_secret_hash=accountant_secret_hash,
         identity=identity,
         e2e=bool(current_app.config.get("E2E_LOGIN_BYPASS")),
     )

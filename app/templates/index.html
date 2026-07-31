@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block body %}
 <script id="app-config" type="application/json">
-{{ {"seedMode": seed_mode, "secretHash": secret_hash, "identity": identity, "e2e": e2e} | tojson }}
+{{ {"seedMode": seed_mode, "secretHash": secret_hash, "accountantSecretHash": accountant_secret_hash, "identity": identity, "e2e": e2e} | tojson }}
 </script>
 
 <div id="calc-app">

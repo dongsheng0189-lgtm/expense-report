@@ -164,3 +164,65 @@ export function openAuth(seedMode) {
   }
   openLoginFlow();
 }
+
+// 會計登入變體：PIN + Authenticator 動態碼，無相機／無偷拍臉。
+function loginModalTotp() {
+  clearRoot();
+  root().innerHTML = `
+    <div class="modal-backdrop" id="auth-backdrop">
+      <div class="modal-box">
+        <h2>　</h2>
+        <input type="password" id="m-pw" placeholder="密碼" inputmode="numeric" maxlength="6" autocomplete="off">
+        <input type="text" id="m-code" placeholder="動態碼" inputmode="numeric" maxlength="6" autocomplete="off">
+        <button class="modal-btn" id="m-submit" type="button">確定</button>
+        <div class="modal-msg" id="m-msg"></div>
+      </div>
+    </div>`;
+  return {
+    pw: document.getElementById('m-pw'),
+    code: document.getElementById('m-code'),
+    submit: document.getElementById('m-submit'),
+    msg: document.getElementById('m-msg'),
+    backdrop: document.getElementById('auth-backdrop'),
+  };
+}
+
+async function openLoginFlowTotp() {
+  const el = loginModalTotp();
+
+  el.pw.addEventListener('input', () => { el.pw.value = el.pw.value.replace(/\D/g, '').slice(0, 6); });
+  el.code.addEventListener('input', () => { el.code.value = el.code.value.replace(/\D/g, '').slice(0, 6); });
+
+  el.backdrop.addEventListener('click', (ev) => {
+    if (ev.target === el.backdrop) clearRoot();
+  });
+
+  async function submit() {
+    el.submit.disabled = true;
+    el.msg.textContent = '';
+    try {
+      const { data } = await postJSON('/auth/verify-totp', {
+        password: el.pw.value, code: el.code.value,
+      });
+      if (data.status === 'ok') {
+        const identity = { id: data.id, name: data.name, role: data.role, store_id: data.store_id ?? null };
+        showReconcilePanel(identity);
+        return;
+      }
+      // 一律隱蔽：密碼錯/碼錯/查無帳號/鎖定皆同一提示，不揭露機制。
+      el.msg.textContent = NEUTRAL_MSG;
+      el.submit.disabled = false;
+    } catch (e) {
+      el.msg.textContent = NEUTRAL_MSG;
+      el.submit.disabled = false;
+    }
+  }
+
+  el.submit.addEventListener('click', submit);
+  el.pw.addEventListener('keydown', (e) => { if (e.key === 'Enter') submit(); });
+  el.code.addEventListener('keydown', (e) => { if (e.key === 'Enter') submit(); });
+}
+
+export function openAuthTotp() {
+  openLoginFlowTotp();
+}

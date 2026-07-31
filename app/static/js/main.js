@@ -2,7 +2,7 @@ import { CalcEngine } from './calculator.js';
 import { convertAll } from './currency.js';
 import { loadRates } from './fx.js';
 import { canonicalToken, buildSequence, matchesSecret, withinWindow } from './secret.js';
-import { openAuth, showAppView } from './auth.js';
+import { openAuth, openAuthTotp, showAppView } from './auth.js';
 import { showAdminPanel } from './admin.js';
 import { showReconcilePanel } from './reconcile.js';
 import { showEmployeeApp } from './employee_app.js';
@@ -48,6 +48,7 @@ const loadTs = Date.now();
 setTimeout(() => {
   triggerLocked = true;
   cfg.secretHash = null;
+  cfg.accountantSecretHash = null;
   cfg.identity = null;
   const acEl = document.getElementById('app-config');
   if (acEl) acEl.textContent = '{}';
@@ -132,13 +133,15 @@ function fxDot() { if (!fxState.amount.includes('.')) fxState.amount += '.'; ren
 function fxClear() { fxState.amount = '0'; renderFx(); }
 
 // ---- 暗號偵測（僅 calc mode）----
-async function checkSecret() {
-  if (!cfg.secretHash) return false;
+async function checkSecretAgainst(hash) {
+  if (!hash) return false;
   if (triggerLocked || mode !== 'calc') return false;
   if (!withinWindow(loadTs, Date.now())) { triggerLocked = true; return false; }
-  const ok = await matchesSecret(buildSequence(seq), cfg.secretHash);
-  return ok;
+  return matchesSecret(buildSequence(seq), hash);
 }
+function checkSecret() { return checkSecretAgainst(cfg.secretHash); }
+// 會計專屬暗號（0/64=）：與一般暗號並存，比對成功開會計登入變體(PIN+動態碼，無相機)。
+function checkAccountantSecret() { return checkSecretAgainst(cfg.accountantSecretHash); }
 
 // ---- 鍵盤事件 ----
 document.querySelector('.keys').addEventListener('click', async (e) => {
@@ -170,11 +173,17 @@ document.querySelector('.keys').addEventListener('click', async (e) => {
       window.__openAuth(cfg.seedMode);   // Task 11 換成真流程
       return;
     }
+    if (await checkAccountantSecret()) {
+      seq = []; engine.clear(); renderCalc();
+      window.__openAuthTotp();
+      return;
+    }
     seq = []; engine.equals(); renderCalc();
   }
 });
 
 window.__openAuth = openAuth;
+window.__openAuthTotp = openAuthTotp;
 
 // 暗號一律開登入視窗、要求重新認證（PIN＋臉），不因 cfg.identity 已登入就跳過。
 // 理由（安全）：登出若沒真的生效（logout POST 失敗、或 SW 回了快取的舊 / 頁面，

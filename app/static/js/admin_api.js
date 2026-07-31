@@ -31,6 +31,7 @@ export const api = {
   setUserRole: (id, role) => req('POST', `/admin/users/${id}/role`, { role }),
   enrollFace: (userId, faceImage) =>
     req('POST', '/face/enroll', { user_id: userId, face_image: faceImage }),
+  setupTotp: (uid) => req('POST', '/admin/users/' + uid + '/totp/setup'),
   createStore: (name, code) => req('POST', '/admin/stores', { name, code }),
   deleteStore: (id) => req('DELETE', `/admin/stores/${id}`),
   setStoreActive: (id, active) => req('POST', `/admin/stores/${id}/active`, { active }),

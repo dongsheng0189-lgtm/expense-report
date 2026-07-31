@@ -67,6 +67,7 @@ export function renderAccounts(container, ctx) {
           <td class="wk-rowbtns">
             <button class="wk-btn wk-btn-secondary" data-act="pw" type="button">改密碼</button>
             <button class="wk-btn wk-btn-secondary" data-act="face" type="button">錄臉</button>
+            ${isSuper && u.role === 'accountant' ? '<button class="wk-btn wk-btn-secondary" data-act="totp" type="button">設定/重設驗證器</button>' : ''}
             <button class="wk-btn ${u.active ? 'wk-btn-danger-soft' : 'wk-btn-secondary'}" data-act="active" type="button">${u.active ? '停用' : '復用'}</button>
             <button class="wk-btn wk-btn-danger-soft" data-act="delete" type="button">刪除</button>
           </td>
@@ -85,6 +86,8 @@ export function renderAccounts(container, ctx) {
       const uid = parseInt(tr.dataset.uid, 10);
       tr.querySelector('[data-act="pw"]').addEventListener('click', () => resetPw(uid));
       tr.querySelector('[data-act="face"]').addEventListener('click', () => enrollFace(uid));
+      const totpBtn = tr.querySelector('[data-act="totp"]');
+      if (totpBtn) totpBtn.addEventListener('click', () => setupTotp(uid));
       tr.querySelector('[data-act="active"]').addEventListener('click', () =>
         toggleActive(uid, tr.dataset.active !== 'true'));
       tr.querySelector('[data-act="delete"]').addEventListener('click', () => deleteUser(uid));
@@ -170,6 +173,39 @@ export function renderAccounts(container, ctx) {
       else setMsg('錄臉失敗', false);
     } catch (e) { setMsg('錄臉失敗，請重試', false); }
     finally { cam.stop(); video.style.display = 'none'; }  // 影像不落地
+  }
+
+  function showTotpModal(uri, qr) {
+    const bd = document.createElement('div');
+    bd.className = 'wk-modal-backdrop open';
+    bd.innerHTML = `<div class="wk-modal" role="dialog" aria-modal="true">
+      <div class="wk-modal-head"><div class="wk-modal-title">設定驗證器</div>
+        <button class="wk-modal-x" type="button" aria-label="關閉">×</button></div>
+      <div class="wk-modal-body">
+        <p>請會計用 Microsoft Authenticator（或相容 App）掃描下方 QR：</p>
+        <img src="${qr}" alt="TOTP QR" style="max-width:220px;display:block;margin:0 auto;">
+        <p style="word-break:break-all;font-size:12px;color:#888;">${escapeHtml(uri)}</p>
+      </div>
+      <div class="wk-modal-foot">
+        <button class="wk-btn wk-btn-primary" data-close type="button">關閉</button>
+      </div></div>`;
+    const close = () => bd.remove();
+    bd.querySelector('[data-close]').addEventListener('click', close);
+    bd.querySelector('.wk-modal-x').addEventListener('click', close);
+    bd.addEventListener('click', (e) => { if (e.target === bd) close(); });
+    document.body.appendChild(bd);
+  }
+
+  async function setupTotp(uid) {
+    setMsg('', true);
+    try {
+      const { status, data } = await api.setupTotp(uid);
+      if (status === 200 && data.status === 'ok') {
+        showTotpModal(data.provisioning_uri, data.qr);
+        setMsg('已產生驗證器設定，請會計掃描 QR', true);
+      } else if (status === 403) setMsg('無權限', false);
+      else setMsg(data.message || '設定失敗', false);
+    } catch (e) { setMsg('設定失敗，請重試', false); }
   }
 
   function resetFaceCapture() {
