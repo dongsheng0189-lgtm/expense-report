@@ -37,7 +37,8 @@ def test_tw_date_converts_naive_utc_to_taiwan():
     assert _tw_date(None) is None
 
 
-def test_interval_label_is_previous_day_close_date(app):
+def test_interval_label_is_close_date_minus_one(app):
+    """區間 label＝該次結班台灣日期的前一天（＝按下結班當下歸前一天）。"""
     mgr_id, sid = _seed(app)
     with app.app_context():
         # 兩次結班：7/29 09:00 TW(=01:00 UTC)、7/30 10:00 TW(=02:00 UTC)
@@ -48,12 +49,45 @@ def test_interval_label_is_previous_day_close_date(app):
         db.session.commit()
         days = list_business_days(sid)
     labels = [d["date"] for d in days]
-    # 由 c2 關閉的區間 label＝前一次結班(c1)的台灣日期＝7/29
+    # 由 c2(7/30) 關閉的區間 label＝結班日 −1＝7/29
     assert any(d["date"] == "2026-07-29" and d["before_id"] == c2.id for d in days)
-    # current 區間（c2 之後）label＝c2 台灣日期＝7/30，before_id=None
+    # 由 c1(7/29) 關閉的區間 label＝結班日 −1＝7/28
+    assert any(d["date"] == "2026-07-28" and d["before_id"] == c1.id for d in days)
+    # current 區間（c2 之後）label＝最後結班 c2 台灣日期＝7/30，before_id=None
     assert any(d["date"] == "2026-07-30" and d["before_id"] is None for d in days)
     # 新到舊
     assert labels == sorted(labels, reverse=True)
+
+
+def test_first_ever_close_labels_close_date_minus_one(app):
+    """使用者實際情境：昨天按『返回上一次』刪掉 7/29 的結班後，今天(7/31)再結班＝
+    史上第一次結班，收進的舊單最早 business_date 是 7/29。label 要用『結班當下台灣
+    日 −1』＝7/30，不可用最早單子的 business_date(7/29)。"""
+    mgr_id, sid = _seed(app)
+    with app.app_context():
+        c = _close(sid, mgr_id, datetime(2026, 7, 31, 1, 0, tzinfo=timezone.utc))  # 7/31 09:00 TW
+        cid = c.id
+        db.session.add_all([_audited(sid, mgr_id, 100, date(2026, 7, 29), c.id),
+                            _audited(sid, mgr_id, 50, date(2026, 7, 30), c.id)])
+        db.session.commit()
+        days = list_business_days(sid)
+    closed = [d for d in days if d["before_id"] == cid]
+    assert len(closed) == 1 and closed[0]["date"] == "2026-07-30"   # 7/31 − 1，不是最早單 7/29
+
+
+def test_skipped_day_close_labels_by_close_date_not_previous_close(app):
+    """跳過一天沒結班：7/29 結、7/30 沒結、7/31 才結。7/31 收的批 label＝7/31−1＝7/30，
+    不是『上一次結班日 7/29』。"""
+    mgr_id, sid = _seed(app)
+    with app.app_context():
+        _close(sid, mgr_id, datetime(2026, 7, 29, 1, 0, tzinfo=timezone.utc))       # 7/29 09:00 TW
+        c3 = _close(sid, mgr_id, datetime(2026, 7, 31, 1, 0, tzinfo=timezone.utc))   # 7/31 09:00 TW（跳過 7/30）
+        c3id = c3.id
+        db.session.add(_audited(sid, mgr_id, 100, date(2026, 7, 30), c3.id))
+        db.session.commit()
+        days = list_business_days(sid)
+    closed = [d for d in days if d["before_id"] == c3id]
+    assert len(closed) == 1 and closed[0]["date"] == "2026-07-30"   # 7/31 − 1，不是 7/29
 
 
 def test_no_day_close_gives_single_current_interval(app):

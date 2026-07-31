@@ -52,7 +52,8 @@ def test_closed_day_total_unchanged_after_accountant_reconciles(app):
     mgr_id, emp_id, acct_id, sid, cat_id = _seed(app)
     bd = date(2026, 7, 8)
     with app.app_context():
-        h = Handover(store_id=sid, closed_at=datetime(2026, 7, 8, 12, tzinfo=timezone.utc),
+        # 結班在 7/9 早上 09:00 TW → 該營業日 label＝結班日 −1＝7/8（＝bd）
+        h = Handover(store_id=sid, closed_at=datetime(2026, 7, 9, 1, tzinfo=timezone.utc),
                      closed_by=mgr_id, type="day")
         db.session.add(h); db.session.flush()
         e = _audited(sid, emp_id, mgr_id, 100, bd, handover_id=h.id)
