@@ -154,7 +154,7 @@ def create_user():
         encoding = encode_face_async(img_bytes)
         if encoding is None:
             return jsonify(status="face_not_found", message="未偵測到人臉，請重新錄臉"), 400
-    elif current_app.config.get("REQUIRE_FACE_ON_CREATE", True):
+    elif role != "accountant" and current_app.config.get("REQUIRE_FACE_ON_CREATE", True):
         return jsonify(status="face_required", message="必須先錄臉才能建立帳號"), 400
 
     user = User(name=name, role=role, store_id=store_id)
@@ -413,7 +413,7 @@ def approve_device(device_id):
             encoding = encode_face_async(img_bytes)
             if encoding is None:
                 return jsonify(status="face_not_found", message="未偵測到人臉，請重新錄臉"), 400
-        elif current_app.config.get("REQUIRE_FACE_ON_CREATE", True):
+        elif role != "accountant" and current_app.config.get("REQUIRE_FACE_ON_CREATE", True):
             return jsonify(status="face_required", message="必須先錄臉才能建立帳號"), 400
         u = User(name=name, role=role, store_id=resolved_store_id)
         u.set_password(password)

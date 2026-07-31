@@ -77,6 +77,17 @@ def test_approve_device_new_user_requires_face(app):
         assert User.query.filter_by(name="無臉員工").first() is None
 
 
+def test_create_accountant_without_face_ok(app):
+    r = _c(app).post("/admin/users", json={"name": "會計X", "password": "123456", "role": "accountant"})
+    assert r.status_code == 200 and r.get_json()["status"] == "ok"
+
+
+def test_create_employee_without_face_still_blocked(app):
+    r = _c(app).post("/admin/users", json={"name": "員工X", "password": "123456",
+                                           "role": "employee", "store_id": app._store})
+    assert r.status_code == 400 and r.get_json()["status"] == "face_required"
+
+
 def test_approve_device_new_user_with_face_stores_encoding(app, monkeypatch):
     monkeypatch.setattr("app.admin.routes.encode_face_async", lambda *_a, **_k: np.zeros(128))
     with app.app_context():
