@@ -83,7 +83,11 @@ def register_gates(app):
             return None
         now = int(time.time())
         last = session.get("_last_request_at")
-        if last is not None and now - last > current_app.config.get("IDLE_MAX_SECONDS", 15 * 60):
+        idle_max = current_app.config.get("IDLE_MAX_SECONDS", 15 * 60)
+        user = current_user()
+        if user is not None and user.role == "accountant":
+            idle_max = current_app.config.get("ACCOUNTANT_IDLE_MAX_SECONDS", 1800)
+        if last is not None and now - last > idle_max:
             session.clear()
             return jsonify(status="session_expired"), 401
         if path == "/auth/reverify":
