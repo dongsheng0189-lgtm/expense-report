@@ -167,12 +167,9 @@ def _approve_one(e, actor_id):
         return False                      # 併發：別人先核掉了
     db.session.refresh(e)
     record_reconcile(e, actor_id)
-    try:
-        with db.session.begin_nested():
-            from app.learning.service import record_reconciled
-            record_reconciled(e)
-    except Exception:
-        logger.warning("learning capture failed for expense %s", e.id, exc_info=True)
+    # 分類學習不在這裡捕捉：核銷（單筆/一鍵批次）不代表會計調整過分類，
+    # 一鍵核銷會把一堆沒調整過的也灌進學習表。改成只在 edit() 真的改分類時才收錄
+    # （spec 2026-07-31-accountant-reconcile-adjustments-design.md 問題④）。
     return True
 
 
@@ -228,7 +225,13 @@ def edit(eid):
     if is_period_closed(e.period_id, datetime.now(timezone.utc)):
         return jsonify(status="error", message="period_closed"), 409
     data = request.get_json(silent=True) or {}
+    if e.audited_at is not None and "amount" in data:
+        # 主管核准單（真的走過主管打勾）：會計只做稽核/分類確認，金額有問題要
+        # 退回給主管，不是自己改。整個請求不套用（含一起帶的 category_id），
+        # 不能讓分類悄悄改掉、只擋金額。
+        return jsonify(status="error", message="amount_not_editable"), 409
     before = snapshot(e)
+    old_category_id = e.category_id
     if "amount" in data:
         amount, err = parse_amount(data["amount"])
         if err:
@@ -239,6 +242,15 @@ def edit(eid):
         e.category_id = _valid_category_id(data["category_id"])
     # 會計改動只留軌跡，不碰 is_modified_by_user / is_modified_by_manager —— 燈號語意不變
     log_edit_if_changed(e, current_user().id, before)
+    # 分類學習只在「會計真的改了分類」時收錄（新值≠舊值），核銷本身不再捕捉
+    # （見 _approve_one）；自建單無 OCR items，record_reconciled 本就跳過故不會誤收。
+    if "category_id" in data and e.category_id != old_category_id:
+        try:
+            with db.session.begin_nested():
+                from app.learning.service import record_reconciled
+                record_reconciled(e)
+        except Exception:
+            logger.warning("learning capture failed for expense %s", e.id, exc_info=True)
     db.session.commit()
     return jsonify(status="ok")
 
