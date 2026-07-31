@@ -132,10 +132,16 @@ def test_check_rejected_manual_row_409_and_stays_unswept(app):
     assert manual.status_code == 200
     manual_id = manual.get_json()["id"]
 
-    reject = acct_c.post(f"/reconcile/{manual_id}/reject", json={"reason": "key 錯"})
-    assert reject.status_code == 200
+    # /reconcile/<id>/reject 現在會擋自建單（audited_at IS NULL）409 not_rejectable
+    # （spec 2026-07-31-accountant-reconcile-adjustments-design.md 問題①，
+    # 見 tests/test_reconcile_reject.py::test_reject_manual_not_rejectable）。
+    # 這裡直接改 DB 狀態模擬「已被誤退回的自建單」這種舊資料狀況，驗證 check() 這道
+    # 安全網仍在——manual 單即便處於 rejected 狀態也不可被主管打勾（audited_at 仍是 None）。
     with app.app_context():
         e = db.session.get(Expense, manual_id)
+        e.status = "rejected"
+        e.reject_reason = "key 錯"
+        db.session.commit()
         assert e.status == "rejected" and e.audited_at is None
 
     mgr_c = _client(app, mgr_id)

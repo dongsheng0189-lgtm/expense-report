@@ -262,6 +262,10 @@ def reject(eid):
         return jsonify(status="error", message="reason_too_long"), 400
     if e.status not in ("audited", "reconciled"):
         return jsonify(status="error", message="not_rejectable"), 409
+    if e.audited_at is None:
+        # 會計自建單（/reconcile/manual）從沒經主管 /audit/<id>/check 打勾，
+        # 不該有退回動作（退回的語意是「打回給主管」，自建單沒有主管可打回）。
+        return jsonify(status="error", message="not_rejectable"), 409
     if is_period_closed(e.period_id, datetime.now(timezone.utc)):
         return jsonify(status="error", message="period_closed"), 409
     record_reject(e, current_user().id, reason)   # 改 status 之前呼叫，記得到原狀態

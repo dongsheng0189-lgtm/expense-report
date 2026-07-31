@@ -100,22 +100,28 @@ def seeded(app):
         closed_bd = date(2026, 6, 15)
         open_bd = date(2026, 7, 15)
 
+        # audited_at 蓋成 now：這幾筆代表真的走過主管 /audit/<id>/check 打勾的單，
+        # 不設的話 reject() 新加的 audited_at 判別（spec 2026-07-31 accountant-reconcile-
+        # adjustments-design）會先擋在 period_closed 檢查之前噴 not_rejectable。
         audited_closed = Expense(
             store_id=s1.id, created_by=emp.id, status="audited",
             created_at=now, business_date=closed_bd,
             amount=Decimal("200"), amount_parse_ok=True, submitted_at=now,
-            category_id=cat1.id, period_id=closed_period.id)
+            category_id=cat1.id, period_id=closed_period.id,
+            audited_by=mgr.id, audited_at=now)
         audited_open = Expense(
             store_id=s1.id, created_by=emp.id, status="audited",
             created_at=now, business_date=open_bd,
             amount=Decimal("150"), amount_parse_ok=True, submitted_at=now,
-            category_id=cat1.id, period_id=open_period.id)
+            category_id=cat1.id, period_id=open_period.id,
+            audited_by=mgr.id, audited_at=now)
         reconciled_closed = Expense(
             store_id=s1.id, created_by=emp.id, status="reconciled",
             created_at=now, business_date=closed_bd,
             amount=Decimal("120"), amount_parse_ok=True, submitted_at=now,
             reconciled_by=acct.id, reconciled_at=now,
-            category_id=cat1.id, period_id=closed_period.id)
+            category_id=cat1.id, period_id=closed_period.id,
+            audited_by=mgr.id, audited_at=now)
         submitted_closed = Expense(
             store_id=s1.id, created_by=emp.id, status="submitted",
             created_at=now, business_date=closed_bd,

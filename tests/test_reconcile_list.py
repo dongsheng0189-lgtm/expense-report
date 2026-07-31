@@ -162,3 +162,30 @@ def test_resubmitted_at_iso_utc_when_set(client, app, two_store_audited):
     items = [i for g in r.get_json()["groups"] for i in g["items"]]
     item = next(i for i in items if i["id"] == eid)
     assert item["resubmitted_at"] == "2026-07-10T03:00:00+00:00"
+
+
+# ---------- manager_audited 衍生布林（spec 2026-07-31-accountant-reconcile-adjustments-design.md）----------
+
+def test_manager_audited_true_when_audited_at_set(client, app, two_store_audited):
+    """two_store_audited fixture 裡的單都沒設 audited_at（單純測 listing 用），
+    這裡另外把其中一筆蓋上 audited_at 模擬真的走過主管打勾，驗 manager_audited=True。"""
+    with app.app_context():
+        e = Expense.query.filter_by(store_id=two_store_audited["store_ids"][0], status="audited").first()
+        e.audited_at = datetime.now(timezone.utc)
+        db.session.commit()
+        eid = e.id
+    login_accountant(client, app)
+    r = client.get("/reconcile/pending")
+    items = [i for g in r.get_json()["groups"] for i in g["items"]]
+    item = next(i for i in items if i["id"] == eid)
+    assert item["manager_audited"] is True
+
+
+def test_manager_audited_false_when_audited_at_null(client, app, two_store_audited):
+    """audited_at 未設（會計自建單情境）→ manager_audited=False。"""
+    login_accountant(client, app)
+    r = client.get("/reconcile/pending")
+    items = [i for g in r.get_json()["groups"] for i in g["items"]]
+    assert items
+    for i in items:
+        assert i["manager_audited"] is False

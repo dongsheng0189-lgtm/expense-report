@@ -226,8 +226,15 @@ def test_manual_entry_rejected_by_accountant_still_not_swept(app):
         "store_id": sid, "business_date": bd.isoformat(),
         "summary": "打錯的補帳", "amount": 500, "category_id": cat_id,
     }).get_json()["id"]
-    assert acct.post(f"/reconcile/{manual_id}/reject",
-                     json={"reason": "key 錯"}).status_code == 200
+    # /reconcile/<id>/reject 現在會擋自建單（audited_at IS NULL）409 not_rejectable
+    # （spec 2026-07-31-accountant-reconcile-adjustments-design.md 問題①）。
+    # 這裡直接改 DB 狀態模擬「已被誤退回的自建單」這種舊資料狀況，驗證交接班掃描
+    # 這道安全網仍然把它排除在外（manual 恆無 audited_at）。
+    with app.app_context():
+        e = db.session.get(Expense, manual_id)
+        e.status = "rejected"
+        e.reject_reason = "key 錯"
+        db.session.commit()
 
     mgr = _mgr_client(app, mgr_id)
     assert mgr.get("/audit/open-items").get_json()["items"] == []

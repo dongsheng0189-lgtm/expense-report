@@ -32,4 +32,8 @@ def serialize_reconcile_item(e, storage, store_name_by_id, cat_name_by_id, user_
         "resubmitted_at": iso_utc(e.resubmitted_at),
         "is_no_receipt": e.is_no_receipt,
         "created_by_name": user_name_by_id.get(e.created_by),
+        # 衍生布林（不直曝 audited_at 時間戳）：True＝真的經過主管 /audit/<id>/check 打勾；
+        # False＝會計自建單（/reconcile/manual）。前端靠它決定退回鈕顯示、金額欄是否唯讀
+        # （spec 2026-07-31-accountant-reconcile-adjustments-design.md）。
+        "manager_audited": e.audited_at is not None,
     }

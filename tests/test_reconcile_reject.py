@@ -44,22 +44,33 @@ def seeded(app):
         db.session.commit()
 
         now = datetime.now(timezone.utc)
+        # audited_at 有值＝真的走過主管 /audit/<id>/check 打勾（判別關鍵，見 spec
+        # 2026-07-31-accountant-reconcile-adjustments-design.md）。
         audited = Expense(store_id=s1.id, created_by=emp.id, status="audited",
                            created_at=now, business_date=date(2026, 7, 7),
-                           amount=Decimal("200"), amount_parse_ok=True, submitted_at=now)
+                           amount=Decimal("200"), amount_parse_ok=True, submitted_at=now,
+                           audited_by=acct.id, audited_at=now)
         submitted = Expense(store_id=s1.id, created_by=emp.id, status="submitted",
                              created_at=now, business_date=date(2026, 7, 7),
                              amount=Decimal("50"), amount_parse_ok=True, submitted_at=now)
         reconciled = Expense(store_id=s1.id, created_by=emp.id, status="reconciled",
                               created_at=now, business_date=date(2026, 7, 7),
                               amount=Decimal("120"), amount_parse_ok=True, submitted_at=now,
-                              reconciled_by=acct.id, reconciled_at=now)
-        db.session.add_all([audited, submitted, reconciled])
+                              reconciled_by=acct.id, reconciled_at=now,
+                              audited_by=acct.id, audited_at=now)
+        # 會計自建單（/reconcile/manual）：audited_at 一律 NULL，從沒經主管打勾。
+        manual = Expense(store_id=s1.id, created_by=acct.id, status="reconciled",
+                          created_at=now, business_date=date(2026, 7, 7),
+                          amount=Decimal("300"), amount_parse_ok=True, submitted_at=now,
+                          reconciled_by=acct.id, reconciled_at=now,
+                          is_no_receipt=True, is_modified_by_user=True)
+        db.session.add_all([audited, submitted, reconciled, manual])
         db.session.commit()
         result = {
             "audited_id": audited.id,
             "submitted_id": submitted.id,
             "reconciled_id": reconciled.id,
+            "manual_id": manual.id,
         }
     return result
 
@@ -77,6 +88,11 @@ def submitted_id(seeded):
 @pytest.fixture
 def reconciled_id(seeded):
     return seeded["reconciled_id"]
+
+
+@pytest.fixture
+def manual_id(seeded):
+    return seeded["manual_id"]
 
 
 def test_reject_audited(client, app, audited_id):
@@ -156,6 +172,19 @@ def test_cannot_reject_submitted(client, app, submitted_id):
     with app.app_context():
         e = db.session.get(Expense, submitted_id)
         assert e.status == "submitted"
+
+
+def test_reject_manual_not_rejectable(client, app, manual_id):
+    """會計自建單（audited_at IS NULL）從沒經主管，不該有退回動作——即便 status=reconciled
+    在既有規則下本可退回，這裡新增的 audited_at 判別要優先擋下。"""
+    login_accountant(client, app)
+    r = client.post(f"/reconcile/{manual_id}/reject", json={"reason": "測試"})
+    assert r.status_code == 409
+    assert r.get_json()["message"] == "not_rejectable"
+    with app.app_context():
+        e = db.session.get(Expense, manual_id)
+        assert e.status == "reconciled"
+        assert e.reject_reason is None
 
 
 def test_reject_nonexistent_404(client, app, audited_id):
