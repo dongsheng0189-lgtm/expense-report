@@ -22,10 +22,11 @@ body {
 /* 顯示區吸收上方剩餘空間，數字靠下（貼近按鍵，仿 iOS）；:not([hidden]) 避免 ID 規則
    蓋掉 [hidden]{display:none}，切到匯率分頁時 calc-display 仍能正常隱藏。 */
 #calc-display:not([hidden]) { flex: 1 1 auto; display: flex; flex-direction: column; justify-content: flex-end; }
-/* min-height:0 讓 flex 項目可縮小到容器內；overflow-y:auto 讓匯率內容（貨幣列表較長時）
-   內部捲動，避免頂出固定高度的 #calc-app 而被 overflow:hidden 裁掉底部（keys/末列結果）。
-   Android 可視高較小時尤其會裁。keys 仍靠 margin-top:auto 釘在畫面底。 */
-#fx-panel:not([hidden]) { flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; display: flex; flex-direction: column; }
+/* 匯率分頁：chips 在上、結果列表中間可捲、輸入金額貼底（與計算機數字同位置）。
+   min-height:0 讓面板可縮到容器內；捲動放在 .fx-results（見下），金額與 keys 都不被裁。 */
+#fx-panel:not([hidden]) { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+/* 匯率輸入金額貼底對齊：數字落在顯示框底部，與計算機分頁的數字同一位置（按鍵正上方）。 */
+#fx-amount { display: flex; flex-direction: column; justify-content: flex-end; }
 /* 按鍵列貼底（顯示區被隱藏時亦生效），確保所有按鈕落在畫面內 */
 .keys { margin-top: auto; }
 .tabs { display: flex; gap: 8px; margin-bottom: 8px; }
@@ -51,7 +52,7 @@ body {
 .fx-currencies { display: flex; gap: 6px; flex-wrap: wrap; margin: 4px 0; }
 .fx-chip { padding: 6px 12px; border-radius: 16px; background: #1c1c1e; color: #999; border: none; cursor: pointer; font-size: .9rem; }
 .fx-chip.active { background: #ff9500; color: #fff; }
-.fx-results { display: flex; flex-direction: column; gap: 6px; padding: 0 12px 8px; }
+.fx-results { flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; display: flex; flex-direction: column; gap: 6px; padding: 0 12px 8px; }
 .fx-row { display: flex; justify-content: space-between; font-size: 1.1rem; color: #ddd; }
 .fx-updated { text-align: right; font-size: .75rem; color: #666; padding: 0 12px 6px; }
 .fx-unavailable { color: #ff6b6b; text-align: center; padding: 8px; }
