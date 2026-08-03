@@ -5,6 +5,7 @@ import { escapeHtml } from './admin_util.js';
 import { showEmployeeApp } from './employee_app.js';
 import { showManagerApp } from './manager_app.js';
 import { showSuperApp } from './super_app.js';
+import { startIdleScreen } from './idle_screen.js';
 
 const NEUTRAL_MSG = '無法計算，請重試';
 const root = () => document.getElementById('modal-root');
@@ -126,6 +127,7 @@ async function openLoginFlow() {
       if (data.status === 'ok') {
         cam.stop();
         const identity = { id: data.id, name: data.name, role: data.role, store_id: data.store_id ?? null };
+        startIdleScreen(identity);          // 客端閒置黑幕保護（登入後啟動）
         if (data.role === 'accountant') showReconcilePanel(identity);
         else if (data.role === 'super_admin') {
           if (window.matchMedia('(pointer: coarse)').matches) showSuperApp(identity);
@@ -206,6 +208,7 @@ async function openLoginFlowTotp() {
       });
       if (data.status === 'ok') {
         const identity = { id: data.id, name: data.name, role: data.role, store_id: data.store_id ?? null };
+        startIdleScreen(identity);          // 客端閒置黑幕保護（登入後啟動）
         showReconcilePanel(identity);
         return;
       }

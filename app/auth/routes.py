@@ -24,6 +24,16 @@ def login(user):
     session["_last_request_at"] = int(time.time())
 
 
+@auth_bp.get("/session")
+def session_check():
+    """客端閒置黑幕保護用的輕量 session 檢查（idle_screen.js 點黑幕時打）。
+    本端點非豁免路徑 → 會先經過 _idle_gate：若閒置逾時，閘會先清 session 回
+    session_expired 401；未逾時則閘會續期(_last_request_at)。這裡只需回登入與否。"""
+    if not session.get("user_id"):
+        return jsonify(status="not_logged_in"), 401
+    return jsonify(status="ok")
+
+
 def _super_admin_with_face_count():
     return User.query.filter(
         User.role == "super_admin", User.face_encoding.isnot(None)
