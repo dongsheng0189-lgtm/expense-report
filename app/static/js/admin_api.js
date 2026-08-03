@@ -40,6 +40,7 @@ export const api = {
   addCurrentStoreIp: (id) => req('POST', `/admin/stores/${id}/allowed-ips/add-current`),
   approveDevice: (id, payload) => req('POST', `/admin/devices/${id}/approve`, payload),
   revokeDevice: (id) => req('POST', `/admin/devices/${id}/revoke`),
+  clearPendingDevices: () => req('POST', '/admin/devices/pending/clear'),
   securityOverview: () => req('GET', '/admin/security/overview'),
   securityAck: () => req('POST', '/admin/security/ack'),
   securityUnlock: (id) => req('POST', `/admin/security/locks/${id}/unlock`),

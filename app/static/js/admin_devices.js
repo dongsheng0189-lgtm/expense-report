@@ -9,6 +9,7 @@ export function renderDevices(container, ctx) {
   const isSuper = identity.role === 'super_admin';
 
   container.innerHTML = `
+    <div id="dev-toolbar" class="wk-toolbar-row"></div>
     <div id="dev-list">載入中…</div>
     <div class="wk-msg" id="dev-msg"></div>`;
   const msg = container.querySelector('#dev-msg');
@@ -73,6 +74,26 @@ export function renderDevices(container, ctx) {
       if (ap) ap.addEventListener('click', () => showApprove(did, users));
       if (rv) rv.addEventListener('click', () => revoke(did));
     });
+
+    // 頂部「清除待核准」：僅在有待核准（未認證）裝置時顯示
+    const pendingCount = devices.filter((d) => !d.is_approved && !d.is_revoked).length;
+    const toolbar = container.querySelector('#dev-toolbar');
+    if (pendingCount > 0) {
+      toolbar.innerHTML = `<button class="wk-btn wk-btn-danger-soft" id="dev-clear-pending" type="button">清除待核准（${pendingCount}）</button>`;
+      toolbar.querySelector('#dev-clear-pending').addEventListener('click', () => clearPending(pendingCount));
+    } else {
+      toolbar.innerHTML = '';
+    }
+  }
+
+  async function clearPending(count) {
+    if (!confirm(`確定清除全部 ${count} 台待核准裝置？清除後裝置需重新註冊。`)) return;
+    try {
+      const { status, data } = await api.clearPendingDevices();
+      if (status === 200 && data.status === 'ok') { setMsg(`已清除 ${data.cleared} 台待核准裝置`, true); await loadList(); }
+      else if (status === 403) setMsg('無權限', false);
+      else setMsg('清除失敗', false);
+    } catch (e) { setMsg('清除失敗，請重試', false); }
   }
 
   function showApprove(did, users) {

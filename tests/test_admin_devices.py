@@ -49,23 +49,33 @@ def test_list_devices_purges_stale_pending(app):
         assert Device.query.filter_by(client_uid="staleP").first() is None
 
 
-def test_manager_lists_only_own_store_devices(app):
+def test_manager_lists_own_store_approved_plus_all_pending(app):
+    # 主管：本店已認證裝置 + 所有未認證（待核准）裝置（不受店別限制）；別店已認證不可見。
     ids = _base(app)
+    with app.app_context():
+        b_approved = Device(client_uid="bApprovedDev", store_id=ids["b"], is_approved=True)
+        db.session.add(b_approved); db.session.commit()
     c = _login_as(app, ids["mgr"])
     r = c.get("/admin/devices")
     uids = {d["client_uid"] for d in r.get_json()["devices"]}
     assert "pendA" in uids and "devMgr" in uids
-    assert "pendB" not in uids and "devSA" not in uids
+    assert "pendB" in uids            # 待核准不受店別限制：別店的待核准也看得到
+    assert "bApprovedDev" not in uids  # 已認證裝置仍受店別限制
+    assert "devSA" not in uids         # 別人的已認證裝置不可見
 
 
-def test_super_admin_store_filter(app):
+def test_super_admin_store_filter_only_narrows_approved(app):
     ids = _base(app)
+    with app.app_context():
+        a_approved = Device(client_uid="aApprovedDev", store_id=ids["a"], is_approved=True)
+        db.session.add(a_approved); db.session.commit()
     c = _login_as(app, ids["sa"], uid="devSA")
     all_r = c.get("/admin/devices")
     assert {d["client_uid"] for d in all_r.get_json()["devices"]} >= {"pendA", "pendB"}
     filtered = c.get(f"/admin/devices?store_id={ids['b']}")
     uids = {d["client_uid"] for d in filtered.get_json()["devices"]}
-    assert "pendB" in uids and "pendA" not in uids
+    assert "aApprovedDev" not in uids           # 已認證受選店過濾
+    assert "pendA" in uids and "pendB" in uids  # 待核准恆顯示、不受選店過濾
 
 
 def test_manager_cannot_approve_other_store_device(app):
@@ -214,6 +224,57 @@ def test_approve_new_user_requires_name_password(app):
     assert r.status_code == 400
     with app.app_context():
         assert db.session.get(Device, ids["pend_a"]).is_approved is False
+
+
+def test_super_admin_clear_pending_deletes_all_pending(app):
+    # 經理（super_admin）一鍵清除待核准：所有待核准裝置從 DB 刪除；已核准/已撤銷不動。
+    ids = _base(app)
+    with app.app_context():
+        rev = Device(client_uid="revokedDev", store_id=ids["a"],
+                     is_approved=False, is_revoked=True)
+        db.session.add(rev); db.session.commit()
+        rev_id = rev.id
+    c = _login_as(app, ids["sa"], uid="devSA")
+    r = c.post("/admin/devices/pending/clear")
+    assert r.status_code == 200
+    assert r.get_json()["cleared"] == 2  # pendA + pendB
+    with app.app_context():
+        assert Device.query.filter_by(client_uid="pendA").first() is None
+        assert Device.query.filter_by(client_uid="pendB").first() is None
+        # 已核准與已撤銷的裝置保留
+        assert Device.query.filter_by(client_uid="devMgr").first() is not None
+        assert Device.query.filter_by(client_uid="devSA").first() is not None
+        assert db.session.get(Device, rev_id) is not None
+
+
+def test_manager_clear_pending_clears_all_pending(app):
+    # 主管清除待核准＝清全部未認證裝置（待核准與店別無關，比照經理）；已認證不動。
+    ids = _base(app)
+    with app.app_context():
+        unassigned = Device(client_uid="unassignedPend", store_id=None, is_approved=False)
+        db.session.add(unassigned); db.session.commit()
+    c = _login_as(app, ids["mgr"])
+    r = c.post("/admin/devices/pending/clear")
+    assert r.status_code == 200
+    assert r.get_json()["cleared"] == 3  # pendA + pendB + unassignedPend
+    with app.app_context():
+        assert Device.query.filter_by(client_uid="pendA").first() is None
+        assert Device.query.filter_by(client_uid="pendB").first() is None
+        assert Device.query.filter_by(client_uid="unassignedPend").first() is None
+        assert Device.query.filter_by(client_uid="devMgr").first() is not None  # 已認證不動
+
+
+def test_employee_cannot_clear_pending(app):
+    ids = _base(app)
+    with app.app_context():
+        emp = User(name="員工", role="employee", store_id=ids["a"]); emp.set_password("pw")
+        db.session.add(emp); db.session.commit()
+        emp_id = emp.id
+    c = _login_as(app, emp_id)
+    r = c.post("/admin/devices/pending/clear")
+    assert r.status_code == 403
+    with app.app_context():
+        assert Device.query.filter_by(client_uid="pendA").first() is not None
 
 
 def test_approve_bound_user_id_non_int_returns_400(app):

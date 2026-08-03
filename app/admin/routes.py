@@ -330,14 +330,22 @@ def setup_totp(uid):
     return jsonify(status="ok", provisioning_uri=uri, qr=qr_data_uri(uri))
 
 
+def _pending_device_pred():
+    """未認證（待核准）裝置：尚未核准、也未撤銷。
+    此類裝置與店別無關（註冊時無 store_id，核准時才指派），任何管理者都可見、
+    且不受「選店」過濾——選店只縮限已認證裝置。"""
+    return and_(Device.is_approved.is_(False), Device.is_revoked.is_(False))
+
+
 def _visible_device_query(actor, store_id_filter=None):
+    pending = _pending_device_pred()
     if actor.role == "manager":
         return (
             Device.query.outerjoin(User, Device.bound_user_id == User.id)
             .filter(
                 or_(
                     Device.store_id == actor.store_id,
-                    and_(Device.store_id.is_(None), Device.is_approved.is_(False)),
+                    pending,  # 所有未認證裝置：不受本店限制（比照經理）
                     User.store_id == actor.store_id,
                 )
             )
@@ -345,7 +353,7 @@ def _visible_device_query(actor, store_id_filter=None):
     # super_admin
     q = Device.query
     if store_id_filter is not None:
-        q = q.filter(Device.store_id == store_id_filter)
+        q = q.filter(or_(Device.store_id == store_id_filter, pending))  # 待核准恆顯示
     return q
 
 
@@ -492,6 +500,20 @@ def revoke_device(device_id):
     device.is_revoked = True
     db.session.commit()
     return jsonify(status="ok")
+
+
+@admin_bp.post("/devices/pending/clear")
+@role_required("manager", "super_admin")
+def clear_pending_devices():
+    """一鍵清除所有可見的待核准（未認證）裝置：直接刪 row（裝置下次開 app 會自動重新註冊）。
+    沿用 _visible_device_query 的可見範圍；未認證裝置與店別無關，故經理/主管皆清全部待核准。"""
+    actor = current_user()
+    devices = _visible_device_query(actor).filter(_pending_device_pred()).all()
+    count = len(devices)
+    for d in devices:
+        db.session.delete(d)
+    db.session.commit()
+    return jsonify(status="ok", cleared=count)
 
 
 def _aware(dt):
