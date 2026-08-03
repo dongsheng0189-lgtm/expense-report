@@ -16,12 +16,16 @@ body {
   height: 100dvh;
   width: 100%; max-width: 420px; margin-inline: auto;
   display: flex; flex-direction: column;
-  padding: calc(12px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left));
+  /* 底部留白加大（26px）貼近真 iOS 計算機的下方呼吸空間；keys 靠 margin-top:auto 釘在此 padding 之上。 */
+  padding: calc(12px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) calc(26px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left));
 }
 /* 顯示區吸收上方剩餘空間，數字靠下（貼近按鍵，仿 iOS）；:not([hidden]) 避免 ID 規則
    蓋掉 [hidden]{display:none}，切到匯率分頁時 calc-display 仍能正常隱藏。 */
 #calc-display:not([hidden]) { flex: 1 1 auto; display: flex; flex-direction: column; justify-content: flex-end; }
-#fx-panel:not([hidden]) { flex: 1 1 auto; display: flex; flex-direction: column; }
+/* min-height:0 讓 flex 項目可縮小到容器內；overflow-y:auto 讓匯率內容（貨幣列表較長時）
+   內部捲動，避免頂出固定高度的 #calc-app 而被 overflow:hidden 裁掉底部（keys/末列結果）。
+   Android 可視高較小時尤其會裁。keys 仍靠 margin-top:auto 釘在畫面底。 */
+#fx-panel:not([hidden]) { flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; display: flex; flex-direction: column; }
 /* 按鍵列貼底（顯示區被隱藏時亦生效），確保所有按鈕落在畫面內 */
 .keys { margin-top: auto; }
 .tabs { display: flex; gap: 8px; margin-bottom: 8px; }
