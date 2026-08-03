@@ -1,7 +1,6 @@
 from datetime import datetime, timezone, timedelta, date
 
 TW_TZ = timezone(timedelta(hours=8))
-BUSINESS_DAY_START_HOUR = 8
 
 
 def _aware_utc(dt: datetime) -> datetime:
@@ -18,11 +17,9 @@ def iso_utc(dt):
 
 
 def compute_business_date(created_at_utc: datetime) -> date:
-    """UTC → 台灣時間；台灣時間落在 00:00–08:00 記前一日曆日，否則當日。"""
-    local = _aware_utc(created_at_utc).astimezone(TW_TZ)
-    if local.hour < BUSINESS_DAY_START_HOUR:
-        return (local - timedelta(days=1)).date()
-    return local.date()
+    """UTC → 台灣時間；取台灣日曆日（00:00 分界）。
+    月結/班別歸屬改由結班決定（見 app/audit/routes.py::handover），單號僅依日曆日。"""
+    return _aware_utc(created_at_utc).astimezone(TW_TZ).date()
 
 
 def format_doc_no(business_date, day_seq):

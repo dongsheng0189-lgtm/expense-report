@@ -81,6 +81,19 @@ def get_or_create_period(business_date):
     return p
 
 
+def settlement_period_for(shift_date, now_utc):
+    """結班帳務日該落的期：帳務日所屬期；若該期已封月（effective_status==closed），
+    順延到下一個未封月的期（＝『剩下的合併下一個月』），避免單子卡在已封月的期。
+    未來期（start > 今天）effective_status 一律 open，故正常一跳內終止；hops 上限只是
+    防禦性保險。"""
+    p = get_or_create_period(shift_date)
+    hops = 0
+    while p is not None and effective_status(p, now_utc) == "closed" and hops < 12:
+        p = get_or_create_period(p.end_date + timedelta(days=1))
+        hops += 1
+    return p
+
+
 def successor_bounds(period, close_day):
     """period 之後那一期（下一標籤月）的 (start, end, label)。
     start 接在 period.end_date+1；標籤月＝period.label 月 +1（權威，不看 start_date，

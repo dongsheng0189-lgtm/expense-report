@@ -377,7 +377,7 @@ export async function showAdminPanel(identity) {
           <div class="wk-card-body">
             <div class="wk-kv-row"><span class="k">月結日</span><span class="v">每月 ${escapeHtml(String(closeDay))} 日</span></div>
             <div class="wk-kv-row"><span class="k">鎖定偏移</span><span class="v">封月後 ${escapeHtml(String(lockH))} 小時</span></div>
-            <div class="wk-kv-row"><span class="k">營業日分界</span><span class="v">08:00（台灣時間）</span></div>
+            <div class="wk-kv-row"><span class="k">日期分界</span><span class="v">台灣日曆日 00:00（班別/月結歸屬依結班）</span></div>
           </div></div>
         <div class="wk-card wk-ro-card"><div class="wk-card-head"><span class="wk-card-title">本期時程</span>
           <span class="wk-badge wk-badge-neutral">台灣時間</span></div>

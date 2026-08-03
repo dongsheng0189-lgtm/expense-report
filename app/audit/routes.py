@@ -184,9 +184,21 @@ def handover():
     store_id, err = _scope_store_id(from_body=True)
     if err:
         return err
-    h = Handover(store_id=store_id, closed_at=datetime.now(timezone.utc),
+    now = datetime.now(timezone.utc)
+    h = Handover(store_id=store_id, closed_at=now,
                  closed_by=current_user().id, type=htype)
     db.session.add(h); db.session.flush()
+    # 結班＝會計日邊界：把掃到的單的 period_id 一併重蓋成「本次結班帳務日所屬期」。
+    # 帳務日 = 結班台灣日期 −1 天，與 app/audit/service.py::list_business_days 班別公式一致，
+    # 使總表班別與月結期別由同一帳務日驅動、天然對齊。period_id 本就設計成可重蓋
+    # （會計挪期、自動封月都會改它）。settlement_period_for 內含 roll-forward：帳務日所屬期
+    # 已封月則順延下一未封月期（合併下個月），不讓單卡在已封月的期。
+    # local import 避開 app.periods.service 頂層 import app.expenses.logic 觸發的循環引用
+    # （app.expenses → app.audit → app.periods）；_tw_date 就地由 audit.service 引用。
+    from app.audit.service import _tw_date
+    from app.periods.service import settlement_period_for
+    shift_date = _tw_date(now) - timedelta(days=1)
+    target = settlement_period_for(shift_date, now)
     # 「主管已打勾」現在對應 CHECKED_STATUSES（audited/reconciled/rejected），不只 audited——
     # 會計可能在主管結班前就先核銷/退回，那筆單這時已經不是 audited 了，但仍要被這次交班掃到。
     # 但要排除會計自建的 manual 單（/reconcile/manual）：它從沒被主管打勾過（也可能回溯到
@@ -194,12 +206,15 @@ def handover():
     # 只有 /audit/<id>/check 會蓋這個時間戳，manual() 不蓋（見 app/reconcile/routes.py）。
     # 不可改用「audited_by 這個人現在是不是 accountant」來判斷——User.role 是可變的
     # （/admin/users/<id>/role），會計一改角色，歷史 manual 單就會突然變成可掃描。
+    updates = {Expense.handover_id: h.id}
+    if target is not None:
+        updates[Expense.period_id] = target.id
     count = (Expense.query
              .filter(Expense.store_id == store_id,
                      Expense.status.in_(Expense.CHECKED_STATUSES),
                      Expense.audited_at.isnot(None),
                      Expense.handover_id.is_(None))
-             .update({Expense.handover_id: h.id}, synchronize_session=False))
+             .update(updates, synchronize_session=False))
     # 空班（count == 0）也允許：門市當班沒單子仍要能交班/結班（忠實記錄「這天有結班、無單」），
     # 該次交班在總表會顯示一格 0 筆。Handover 照建照 commit。
     db.session.commit()
@@ -344,6 +359,7 @@ def days():
 @role_required("manager", "super_admin")
 def audit_logs():
     from datetime import date as _date
+    from app.audit.retention import maybe_purge_audit_logs
     store_id, err = _scope_store_id()
     if err:
         return err
@@ -351,6 +367,19 @@ def audit_logs():
         d = _date.fromisoformat(request.args.get("date", ""))
     except (TypeError, ValueError):
         return jsonify(status="error", message="bad date"), 400
+    now = datetime.now(timezone.utc)
+    # 機會式清理（近 2 個日曆月真刪）+ 24h 節流；於此端點載入時觸發並 commit。
+    maybe_purge_audit_logs(now)
+    db.session.commit()
+    # available_dates：本店近 7 天（含今天）有 ≥1 筆 log 的台灣日期（新→舊），與 actor 篩選無關。
+    today_tw = now.astimezone(_TW).date()
+    window_start = datetime(today_tw.year, today_tw.month, today_tw.day,
+                            tzinfo=_TW).astimezone(timezone.utc) - timedelta(days=6)
+    ts_rows = (db.session.query(AuditLog.ts)
+               .join(Expense, AuditLog.expense_id == Expense.id)
+               .filter(Expense.store_id == store_id, AuditLog.ts >= window_start).all())
+    avail = {ts.astimezone(_TW).date().isoformat() for (ts,) in ts_rows}
+    available_dates = sorted(avail, reverse=True)
     start = datetime(d.year, d.month, d.day, tzinfo=_TW).astimezone(timezone.utc)
     end = start + timedelta(days=1)
     q = (db.session.query(AuditLog, Expense)
@@ -371,4 +400,5 @@ def audit_logs():
     actors = [{"id": u.id, "name": u.name}
               for u in User.query.filter_by(store_id=store_id, active=True)
               .order_by(User.name).all()]
-    return jsonify(status="ok", items=items, actors=actors)
+    return jsonify(status="ok", items=items, actors=actors,
+                   available_dates=available_dates)

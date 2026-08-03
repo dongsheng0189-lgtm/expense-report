@@ -2,11 +2,15 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { action_label, status_label, renderTrailRows } from '../../app/static/js/audit_util.js';
 
-test('action_label 對映', () => {
+test('action_label 對映（五種動作全中文 + 未知回原字串）', () => {
   assert.equal(action_label('edit'), '修改');
   assert.equal(action_label('check'), '簽核');
+  assert.equal(action_label('reconcile'), '核銷');
+  assert.equal(action_label('reject'), '退回');
+  assert.equal(action_label('move_period'), '挪期');
   assert.equal(action_label('weird'), 'weird');
   assert.equal(action_label(''), '');
+  assert.equal(action_label(undefined), '');
 });
 
 test('status_label 對映（總表查詢新狀態不再全部顯示「待稽核」）', () => {

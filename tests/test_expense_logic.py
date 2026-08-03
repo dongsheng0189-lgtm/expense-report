@@ -8,9 +8,9 @@ def _utc(y, m, d, hh, mm):
     return datetime(y, m, d, hh, mm, tzinfo=TW_TZ).astimezone(timezone.utc)
 
 
-def test_business_date_before_8am_counts_prev_day():
-    # 台灣 2026-07-07 07:59 → 前一日 07-06
-    assert compute_business_date(_utc(2026, 7, 7, 7, 59)) == date(2026, 7, 6)
+def test_business_date_early_morning_counts_same_day():
+    # 00:00 分界：台灣 2026-07-07 07:59 → 當日 07-07（不再記前一日）
+    assert compute_business_date(_utc(2026, 7, 7, 7, 59)) == date(2026, 7, 7)
 
 
 def test_business_date_at_8am_counts_same_day():
@@ -23,8 +23,9 @@ def test_business_date_after_8am_counts_same_day():
 
 def test_business_date_naive_treated_as_utc():
     # 無 tzinfo 的 UTC（SQLite 取回）→ 當 UTC。台灣 00:30 = 前一日 UTC 16:30
+    # 00:00 分界：台灣 07-07 00:30 → 當日 07-07（日曆日）
     naive = datetime(2026, 7, 6, 16, 30)  # UTC，台灣為 07-07 00:30
-    assert compute_business_date(naive) == date(2026, 7, 6)
+    assert compute_business_date(naive) == date(2026, 7, 7)
 
 
 def test_traffic_light_green_printed_high_conf():

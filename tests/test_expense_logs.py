@@ -1,5 +1,5 @@
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from decimal import Decimal
 from app.extensions import db
 from app.models import Store, User, Device, Expense, AuditLog
@@ -80,3 +80,19 @@ def test_cross_store_manager_forbidden(app):
 def test_missing_404(app):
     ids = _seed(app)
     assert _client(app, ids["emp"]).get("/expenses/999999/logs").status_code == 404
+
+
+def test_trail_excludes_logs_older_than_retention(app):
+    from app.audit.retention import retention_cutoff
+    ids = _seed(app)
+    with app.app_context():
+        cutoff = retention_cutoff(datetime.now(timezone.utc))
+        # 造一筆超過 2 個日曆月的舊軌跡（cutoff 前一刻）→ 不應被查到
+        db.session.add(AuditLog(expense_id=ids["eid"], actor_user_id=ids["emp"],
+                                action="edit", before_json={}, after_json={},
+                                ts=cutoff - timedelta(seconds=1)))
+        db.session.commit()
+    r = _client(app, ids["emp"]).get(f"/expenses/{ids['eid']}/logs")
+    assert r.status_code == 200
+    # seed 的兩筆（now）仍在，舊那筆被濾掉 → 仍是 2 筆
+    assert [l["action"] for l in r.get_json()["logs"]] == ["edit", "check"]

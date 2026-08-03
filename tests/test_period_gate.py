@@ -291,7 +291,7 @@ def stale_open_period(app):
         submitted = Expense(store_id=s1.id, created_by=emp.id, status="submitted",
                              created_at=now, business_date=end_date, period_id=p.id,
                              amount=Decimal("70"), amount_parse_ok=True, submitted_at=now)
-        # created_at 落在 end_date 當天台灣時間 18:00（08:00 分界後）→ compute_business_date
+        # created_at 落在 end_date 當天台灣時間 18:00（日曆日 00:00 分界）→ compute_business_date
         # 會算出 business_date == end_date，落在這個尚未真正 flip 的過期期間裡。
         draft = Expense(store_id=s1.id, created_by=emp.id, status="draft",
                          created_at=datetime(end_date.year, end_date.month, end_date.day,

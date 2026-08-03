@@ -126,7 +126,11 @@ def logs(eid):
                or (user.role == "manager" and e.store_id == user.store_id))
     if not allowed:
         return jsonify(status="error", message="forbidden"), 403
+    # 保留濾網：超過 2 個日曆月的軌跡不給查詢（即使機會式 purge 尚未跑亦即時成立）。
+    from app.audit.retention import retention_cutoff
+    cutoff = retention_cutoff(datetime.now(timezone.utc))
     rows = (AuditLog.query.filter_by(expense_id=eid)
+            .filter(AuditLog.ts >= cutoff)
             .order_by(AuditLog.ts.asc(), AuditLog.id.asc()).all())
     uids = {r.actor_user_id for r in rows}
     names = {u.id: display_name(u) for u in User.query.filter(User.id.in_(uids)).all()} if uids else {}

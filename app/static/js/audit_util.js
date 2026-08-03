@@ -17,10 +17,16 @@ export function formatDateTimeTW(iso) {
   return `${g('month')}/${g('day')} ${g('hour')}:${g('minute')}`;
 }
 
+const ACTION_LABELS = {
+  edit: '修改',
+  check: '簽核',
+  reconcile: '核銷',
+  reject: '退回',
+  move_period: '挪期',
+};
+
 export function action_label(action) {
-  if (action === 'edit') return '修改';
-  if (action === 'check') return '簽核';
-  return action || '';
+  return ACTION_LABELS[action] || action || '';
 }
 
 const STATUS_LABELS = {

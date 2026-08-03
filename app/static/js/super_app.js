@@ -171,7 +171,7 @@ export function showSuperApp(identity) {
           <div class="mb-ro-head"><h3>月結設定</h3><span class="mb-ro-lock">🔒 唯讀（僅會計可改）</span></div>
           <div class="mb-kv"><span class="k">月結日</span><span class="v">每月 ${escapeHtml(String(st.period_close_day))} 日</span></div>
           <div class="mb-kv"><span class="k">鎖定偏移</span><span class="v">封月後 ${escapeHtml(String(st.period_lock_offset_hours))} 小時</span></div>
-          <div class="mb-kv"><span class="k">營業日分界</span><span class="v">08:00（台灣時間）</span></div>`;
+          <div class="mb-kv"><span class="k">日期分界</span><span class="v">台灣日曆日 00:00（班別/月結歸屬依結班）</span></div>`;
       } else {
         box.innerHTML = '<div class="mb-empty-state" style="display:block">月結設定載入失敗</div>';
       }
