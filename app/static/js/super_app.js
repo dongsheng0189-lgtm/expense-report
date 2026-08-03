@@ -152,10 +152,13 @@ export function showSuperApp(identity) {
   // 月結：原生月結設定唯讀卡（🔒，資料同 admin.js renderClosing）
   // ＋範圍標籤＋重用 renderMonthReport 交叉表（門市由抬頭選店 state.storeId 鎖定）
   async function renderMonthPane(el) {
+    let periods = [];
+    let selPeriodId = null;
     el.innerHTML = `
       <div class="mb-month-head" id="mb-month-head"><h2>本期</h2></div>
       <div class="mb-closing-card" id="mb-closing"><div class="mb-empty-state" style="display:block">載入中…</div></div>
       <div class="mb-month-scope" id="mb-month-scope"></div>
+      <div class="mb-field mb-month-period" id="mb-month-period"></div>
       <div class="mb-admin-embed" id="mb-report-wrap"></div>`;
     // 月結設定唯讀卡（資料同 admin.js renderClosing：getSettings + list[0]=當期）
     try {
@@ -164,7 +167,9 @@ export function showSuperApp(identity) {
       const head = el.querySelector('#mb-month-head');
       const box = el.querySelector('#mb-closing');
       if (s1 === 200 && st.status === 'ok' && s2 === 200 && pl.status === 'ok') {
-        const cur = (pl.periods || [])[0] || null;
+        periods = pl.periods || [];
+        const cur = periods[0] || null;
+        selPeriodId = cur ? cur.id : null;
         const stLabel = { open: '進行中', closing: '寬限期', closed: '已封月' }[cur && cur.status] || (cur ? cur.status : '');
         head.innerHTML = `<h2>${cur ? escapeHtml(cur.label) : '本期'}</h2>${cur ? `<span class="mb-badge${cur.status === 'open' ? ' mb-badge-open' : ''}">${escapeHtml(stLabel)}</span>` : ''}`;
         box.innerHTML = `
@@ -176,13 +181,30 @@ export function showSuperApp(identity) {
         box.innerHTML = '<div class="mb-empty-state" style="display:block">月結設定載入失敗</div>';
       }
     } catch { el.querySelector('#mb-closing').innerHTML = '<div class="mb-empty-state" style="display:block">月結設定載入失敗</div>'; }
-    // 範圍標籤 + 月報表交叉表（重用 renderMonthReport，門市由抬頭選店鎖定）
+    // 範圍標籤 + 月份下拉 + 月報表交叉表（重用 renderMonthReport，門市由抬頭選店鎖定）
     const scope = el.querySelector('#mb-month-scope');
     scope.textContent = state.storeId == null
       ? '月報表：全部門市（左右滑動看各店欄位）'
       : `月報表：門市 ${(state.stores.find((s) => s.id === state.storeId) || {}).code || ''}`;
-    renderMonthReport(el.querySelector('#mb-report-wrap'),
-      { storeId: state.storeId != null ? String(state.storeId) : '', lockStore: true });
+    // 月份下拉（比照桌面 admin.js renderReport；periods 新到舊、[0]=當期；無期別則隱藏、報表走當期）
+    const PERIOD_ST = { open: '進行中', closing: '寬限期', closed: '已封月' };
+    const perWrap = el.querySelector('#mb-month-period');
+    if (periods.length) {
+      perWrap.innerHTML = `<label>月份</label><select class="mb-store-sel" id="mb-report-period">${
+        periods.map((p) => `<option value="${p.id}"${p.id === selPeriodId ? ' selected' : ''}>${escapeHtml(p.label)}（${PERIOD_ST[p.status] || escapeHtml(p.status)}）</option>`).join('')
+      }</select>`;
+    } else {
+      perWrap.style.display = 'none';
+    }
+    const drawReport = () => renderMonthReport(el.querySelector('#mb-report-wrap'),
+      { periodId: selPeriodId != null ? String(selPeriodId) : undefined,
+        storeId: state.storeId != null ? String(state.storeId) : '', lockStore: true });
+    drawReport();
+    const perSel = el.querySelector('#mb-report-period');
+    if (perSel) perSel.addEventListener('change', (e) => {
+      selPeriodId = e.target.value ? parseInt(e.target.value, 10) : null;
+      drawReport();
+    });
   }
   function renderStoresPaneWrap(el) {
     renderStoresPane(el, { onChanged: refreshStores });   // 顯示切換/新增店後刷新抬頭選店
