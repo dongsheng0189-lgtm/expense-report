@@ -47,11 +47,19 @@ def test_handover_stamps_audited_open_only(app):
         assert db.session.get(Expense, sub).handover_id is None  # submitted 不歸班
 
 
-def test_empty_handover_400(app):
+def test_empty_handover_ok(app):
+    # 空班（0 筆可歸）也允許交班/結班：門市當班沒單子仍要能結班（記錄「這天有結班、無單」）。
     mgr_id, sid, a1, a2, sub = _seed(app)
     c = _client(app, mgr_id)
     c.post("/audit/handover", json={"type": "shift"})       # 先歸掉 a1/a2
-    assert c.post("/audit/handover", json={"type": "shift"}).status_code == 400
+    r = c.post("/audit/handover", json={"type": "day"})      # 第二次已無可歸單
+    assert r.status_code == 200
+    body = r.get_json()
+    assert body["status"] == "ok" and body["count"] == 0 and body["type"] == "day"
+    with app.app_context():
+        assert Handover.query.count() == 2                  # 兩次交班都有建 Handover
+        # 空班不影響既有歸班：a1/a2 仍掛第一次交班、submitted/其它不動
+        assert db.session.get(Expense, sub).handover_id is None
 
 
 def test_undo_reopens_last(app):

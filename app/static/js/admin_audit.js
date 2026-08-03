@@ -251,7 +251,7 @@ function actionBar(sid, body) {
     barErr.textContent = '';
     const { status, data } = await api.auditHandover(type, sid);
     barErr.textContent = status === 200
-      ? `已${type === 'day' ? '結班' : '交班'}（${data.count} 筆）` : '沒有可歸班的單據';
+      ? `已${type === 'day' ? '結班' : '交班'}（本班 ${data.count} 筆）` : '操作失敗，請重試';
     if (status === 200) refreshSubtotal(body, sid);
   };
   bar.querySelector('#au-shift').addEventListener('click', () => doClose('shift'));

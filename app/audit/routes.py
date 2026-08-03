@@ -200,9 +200,8 @@ def handover():
                      Expense.audited_at.isnot(None),
                      Expense.handover_id.is_(None))
              .update({Expense.handover_id: h.id}, synchronize_session=False))
-    if count == 0:
-        db.session.rollback()
-        return jsonify(status="error", message="no audited entries to close"), 400
+    # 空班（count == 0）也允許：門市當班沒單子仍要能交班/結班（忠實記錄「這天有結班、無單」），
+    # 該次交班在總表會顯示一格 0 筆。Handover 照建照 commit。
     db.session.commit()
     return jsonify(status="ok", handover_id=h.id, type=htype, count=count)
 

@@ -294,14 +294,33 @@ export async function showAdminPanel(identity) {
   // 月報表（super_admin only）：跟隨側欄的門市範圍選單（同一個選店同時管稽核與月結），
   // 並在工具列鏡像同一個選店（兩處操作即時互相同步，改哪一個都一樣）。
   // 選特定店→只看該店；選「全部門市」(storeId null)→各店攤開。
-  function renderReport(container) {
+  // 月結期別清單（給月報表月份下拉用）：新到舊，[0]=當期。首次進月報表才抓、之後快取。
+  async function ensurePeriods() {
+    if (state.periods) return;
+    state.periods = [];
+    try {
+      const { status, data } = await periodsApi.list();
+      if (status === 200 && data.status === 'ok') state.periods = data.periods || [];
+    } catch (e) { /* 靜默：無期別時月份下拉顯示「當期」 */ }
+    if (state.periodId == null && state.periods[0]) state.periodId = state.periods[0].id;
+  }
+
+  const PERIOD_ST = { open: '進行中', closing: '寬限期', closed: '已封月' };
+
+  async function renderReport(container) {
+    await ensurePeriods();
     const scopeOpts = `<option value=""${state.storeId == null ? ' selected' : ''}>全部門市</option>` +
       state.stores.filter((s) => s.viewable !== false).map((s) => `<option value="${s.id}"${s.id === state.storeId ? ' selected' : ''}>${escapeHtml(s.code)}</option>`).join('');
+    const periodOpts = state.periods.length
+      ? state.periods.map((p) => `<option value="${p.id}"${p.id === state.periodId ? ' selected' : ''}>${escapeHtml(p.label)}（${PERIOD_ST[p.status] || escapeHtml(p.status)}）</option>`).join('')
+      : '<option value="">當期</option>';
     const label = state.storeId == null ? '全部門市' : `門市 ${escapeHtml((state.stores.find((s) => s.id === state.storeId) || {}).code || '')}`;
     container.innerHTML = `
       <div class="wk-toolbar"><div class="wk-toolbar-row">
         <span class="wk-toolbar-title">月報表</span>
         <span class="wk-spacer"></span>
+        <label class="wk-filter-label">月份</label>
+        <select class="wk-select" id="report-period-sel">${periodOpts}</select>
         <label class="wk-filter-label">範圍</label>
         <select class="wk-select" id="report-scope-sel">${scopeOpts}</select>
       </div></div>
@@ -312,8 +331,14 @@ export async function showAdminPanel(identity) {
         <div class="wk-report-note">金額單位：新台幣。僅計入「已核銷」單據；退回與挪期不列入。負數以紅字顯示。</div>
       </div></div>`;
     const draw = () => renderMonthReport(container.querySelector('#report-wrap'),
-      { storeId: state.storeId != null ? String(state.storeId) : '', lockStore: true });
+      { periodId: state.periodId != null ? String(state.periodId) : undefined,
+        storeId: state.storeId != null ? String(state.storeId) : '', lockStore: true });
     draw();
+    const periodSel = container.querySelector('#report-period-sel');
+    if (periodSel) periodSel.addEventListener('change', (e) => {
+      state.periodId = e.target.value ? parseInt(e.target.value, 10) : null;
+      draw();
+    });
     container.querySelector('#report-scope-sel').addEventListener('change', (e) => {
       state.storeId = e.target.value ? parseInt(e.target.value, 10) : null;
       if (state.storeId != null) localStorage.setItem('admin_store_id', String(state.storeId));

@@ -154,8 +154,9 @@ def test_check_rejected_manual_row_409_and_stays_unswept(app):
         assert e.audited_at is None
         assert e.handover_id is None
 
-    # 之後的交班：不該把這筆 manual/退回單掃進去（沒有其他可結的單 → 400）
+    # 之後的交班：空班也允許結（回 200、count 0），但這筆 manual/退回單不該被掃進去
     handover = mgr_c.post("/audit/handover", json={"type": "shift"})
-    assert handover.status_code == 400
+    assert handover.status_code == 200
+    assert handover.get_json()["count"] == 0
     with app.app_context():
         assert db.session.get(Expense, manual_id).handover_id is None

@@ -170,9 +170,10 @@ def test_manual_entry_not_swept_even_after_accountant_role_changed(app):
         db.session.commit()
 
     mgr = _mgr_client(app, mgr_id)
-    # 只有 manual 單時，交班應該「沒有可結的單」，不能把它掃進來
+    # 只有 manual 單時，交班算空班（0 筆可結），照樣成立但不能把 manual 掃進來
     r0 = mgr.post("/audit/handover", json={"type": "shift"})
-    assert r0.status_code == 400, "只有 manual 單時不該有任何單可結班"
+    assert r0.status_code == 200, "空班也應能交班/結班"
+    assert r0.get_json()["count"] == 0, "只有 manual 單時不該有任何單被掃進班別"
     with app.app_context():
         assert db.session.get(Expense, manual_id).handover_id is None
 

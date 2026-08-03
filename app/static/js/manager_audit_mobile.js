@@ -198,7 +198,7 @@ export function wireActionBar(barEl, { onSubtotalChange, sid = undefined } = {})
     if (!ok) return;
     err.textContent = '';
     const { status, data } = await api.auditHandover(type, sid);
-    err.textContent = status === 200 ? `已${type === 'day' ? '結班' : '交班'}（${data.count} 筆）` : '沒有可歸班的單據';
+    err.textContent = status === 200 ? `已${type === 'day' ? '結班' : '交班'}（本班 ${data.count} 筆）` : '操作失敗，請重試';
     if (status === 200 && onSubtotalChange) refreshSubtotal(onSubtotalChange, sid);
   };
   barEl.querySelector('#mb-ab-shift').addEventListener('click', () => doClose('shift'));
