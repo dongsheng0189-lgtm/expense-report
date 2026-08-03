@@ -190,7 +190,7 @@ export function showSuperApp(identity) {
     const PERIOD_ST = { open: '進行中', closing: '寬限期', closed: '已封月' };
     const perWrap = el.querySelector('#mb-month-period');
     if (periods.length) {
-      perWrap.innerHTML = `<label>月份</label><select class="mb-store-sel" id="mb-report-period">${
+      perWrap.innerHTML = `<label>月份</label><select id="mb-report-period">${
         periods.map((p) => `<option value="${p.id}"${p.id === selPeriodId ? ' selected' : ''}>${escapeHtml(p.label)}（${PERIOD_ST[p.status] || escapeHtml(p.status)}）</option>`).join('')
       }</select>`;
     } else {
