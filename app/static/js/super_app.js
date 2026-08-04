@@ -28,7 +28,8 @@ export function showSuperApp(identity) {
 
   const paneHtml = TABS.map((t) =>
     `<section class="mb-pane${t === state.tab ? ' active' : ''}" id="mb-pane-${t}" aria-label="${LABELS[t]}"></section>`).join('');
-  const tabBtns = TABS.map((t) =>
+  // mypw 不放進底部分頁列（頂部 🔑 icon 已可改密碼）；仍保留 pane 供 icon 開啟。
+  const tabBtns = TABS.filter((t) => t !== 'mypw').map((t) =>
     `<button class="mb-toptab${t === state.tab ? ' active' : ''}" data-tab="${t}" type="button">${LABELS[t]}${t === 'security' ? '<span class="mb-badge zero" id="mb-security-badge">0</span>' : ''}</button>`).join('');
 
   root().innerHTML = `

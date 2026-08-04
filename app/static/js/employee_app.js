@@ -2,8 +2,7 @@
 // 取代員工登入後原本逐頁 .modal-box 疊層流程（auth.js showAppView，非員工 fallback 仍保留）。
 // pane 內容：拍單（Task 2 capture.js renderShootPane）、確認區（Task 3 pending.js renderConfirmPane）
 // 全部 3 pane 已接上（拍單/確認區/複查）。
-import { Camera } from './camera.js';
-import { escapeHtml } from './admin_util.js';
+import { escapeHtml, isValidPin } from './admin_util.js';
 import { renderShootPane } from './capture.js';
 import { renderConfirmPane } from './pending.js';
 import { renderReviewPane } from './review.js';
@@ -30,7 +29,7 @@ export function showEmployeeApp(identity) {
         </div>
         -->
         <div class="mb-appbar-actions">
-          <button class="mb-icon-btn" id="mb-reface" title="更新人臉" aria-label="更新人臉">🙂</button>
+          <button class="mb-icon-btn" id="mb-mypw" title="修改密碼" aria-label="修改密碼">🔑</button>
           <button class="mb-icon-btn" id="mb-logout" title="登出" aria-label="登出">⎋</button>
         </div>
       </header>
@@ -103,52 +102,53 @@ export function showEmployeeApp(identity) {
     location.reload();
   });
 
-  // 更新人臉：沿用 auth.js showAppView 49-74 的兩段式流程（記憶體相機，影像不落地）
-  wireReface();
+  // 員工只能改自己密碼（不再自助更新人臉——臉由主管/經理在帳號頁重錄）
+  wireMyPassword();
 
   renderPane('shoot'); // 進站預設拍單（pane 已是 active，這裡只補呼叫慣例）
 }
 
-function wireReface() {
-  const btn = document.getElementById('mb-reface');
+function wireMyPassword() {
+  const btn = document.getElementById('mb-mypw');
   if (!btn) return;
-
-  // 隱藏 video/canvas：不落地、只在記憶體內拍一張人臉照
-  const video = document.createElement('video');
-  video.id = 'mb-reface-video';
-  video.autoplay = true;
-  video.playsInline = true;
-  video.muted = true;
-  video.style.display = 'none';
-  const canvas = document.createElement('canvas');
-  canvas.id = 'mb-reface-canvas';
-  canvas.style.display = 'none';
-  document.getElementById('mb-app').appendChild(video);
-  document.getElementById('mb-app').appendChild(canvas);
-
-  const cam = new Camera(video, canvas);
-
-  btn.addEventListener('click', async () => {
-    if (!cam.isRecording) {
+  btn.addEventListener('click', () => {
+    const bd = document.createElement('div');
+    bd.className = 'wk-modal-backdrop open';
+    bd.innerHTML = `<div class="wk-modal" role="dialog" aria-modal="true">
+      <div class="wk-modal-head"><div class="wk-modal-title">修改密碼</div>
+        <button class="wk-modal-x" type="button" aria-label="關閉">×</button></div>
+      <div class="wk-modal-body" style="display:flex;flex-direction:column;gap:10px;">
+        <input class="wk-input" type="password" id="mp-old" inputmode="numeric" maxlength="6" placeholder="舊密碼" autocomplete="current-password">
+        <input class="wk-input" type="password" id="mp-new" inputmode="numeric" maxlength="6" placeholder="新密碼（6 位數字）" autocomplete="new-password">
+        <input class="wk-input" type="password" id="mp-new2" inputmode="numeric" maxlength="6" placeholder="確認新密碼" autocomplete="new-password">
+        <div class="wk-msg" id="mp-err" style="min-height:1.2em;color:#c62828"></div>
+      </div>
+      <div class="wk-modal-foot">
+        <button class="wk-btn wk-btn-secondary" id="mp-cancel" type="button">取消</button>
+        <button class="wk-btn wk-btn-primary" id="mp-submit" type="button">更新密碼</button>
+      </div></div>`;
+    document.body.appendChild(bd);
+    const close = () => bd.remove();
+    const err = bd.querySelector('#mp-err');
+    bd.querySelector('.wk-modal-x').addEventListener('click', close);
+    bd.querySelector('#mp-cancel').addEventListener('click', close);
+    bd.addEventListener('click', (e) => { if (e.target === bd) close(); });
+    ['mp-old', 'mp-new', 'mp-new2'].forEach((id) => {
+      const el = bd.querySelector('#' + id);
+      el.addEventListener('input', () => { el.value = el.value.replace(/\D/g, '').slice(0, 6); });
+    });
+    bd.querySelector('#mp-submit').addEventListener('click', async () => {
+      err.textContent = '';
+      const oldp = bd.querySelector('#mp-old').value;
+      const np = bd.querySelector('#mp-new').value;
+      const np2 = bd.querySelector('#mp-new2').value;
+      if (!isValidPin(np)) { err.textContent = '新密碼需為 6 位數字'; return; }
+      if (np !== np2) { err.textContent = '兩次新密碼不一致'; return; }
       try {
-        await cam.start();
-        video.style.display = 'block';
-        mbToast('請對準鏡頭，再按一次「更新人臉」');
-      } catch (e) {
-        mbToast('無法開啟鏡頭');
-      }
-      return;
-    }
-    try {
-      const face = cam.capture();
-      const { data } = await postJSON('/face/enroll', { face_image: face });
-      mbToast(data.status === 'ok' ? '人臉已更新' : '更新失敗，請重試');
-    } catch (e) {
-      mbToast('更新失敗，請重試');
-    } finally {
-      // 無論成功或失敗都關鏡頭：影像不落地
-      cam.stop();
-      video.style.display = 'none';
-    }
+        const { status } = await postJSON('/admin/me/password', { old_password: oldp, new_password: np });
+        if (status === 200) { mbToast('密碼已更新'); close(); }
+        else err.textContent = '更新失敗（舊密碼可能不正確）';
+      } catch (e) { err.textContent = '更新失敗，請重試'; }
+    });
   });
 }
