@@ -2,7 +2,7 @@ import {
   isValidPin, deviceStatusLabel, sortPendingFirst, roleLabel, escapeHtml,
 } from './admin_util.js';
 import { formatDateTimeTW } from './audit_util.js';
-import { captureFaceViaModal } from './face_capture_modal.js';
+import { captureFaceInline } from './face_capture_modal.js';
 
 export function renderDevices(container, ctx) {
   const { identity, storeId, stores, api } = ctx;
@@ -124,6 +124,7 @@ export function renderDevices(container, ctx) {
           <button class="wk-btn wk-btn-secondary" id="ap-nu-cap" type="button">錄臉</button>
           <span class="ap-face-status" id="ap-nu-cap-status" style="color:#888;">未錄臉（必填）</span>
         </div>
+        <div id="ap-nu-cam-inline"></div>
       </div>
       <div class="wk-modal-foot">
         <button class="wk-btn wk-btn-secondary" id="ap-cancel" type="button">取消</button>
@@ -139,11 +140,14 @@ export function renderDevices(container, ctx) {
     bd.querySelector('#ap-cancel').addEventListener('click', close);
     const pw = bd.querySelector('#ap-nu-pw');
     pw.addEventListener('input', () => { pw.value = pw.value.replace(/\D/g, '').slice(0, 6); });
-    // 建新帳號錄臉：彈出獨立錄臉視窗（避免被核准彈窗內容擠到底部看不到）
+    // 建新帳號錄臉：就地在錄臉鈕下方開相機（同彈窗內），確認/取消
     const capBtn = bd.querySelector('#ap-nu-cap');
     const capSt = bd.querySelector('#ap-nu-cap-status');
+    const capMount = bd.querySelector('#ap-nu-cam-inline');
     capBtn.addEventListener('click', async () => {
-      const face = await captureFaceViaModal('錄臉');
+      capBtn.disabled = true;
+      const face = await captureFaceInline(capMount);
+      capBtn.disabled = false;
       if (!face) return;  // 取消：保留原狀態
       pendingFace = face;
       capBtn.textContent = '重拍'; capSt.textContent = '✓ 已錄臉'; capSt.style.color = '#2e7d32';

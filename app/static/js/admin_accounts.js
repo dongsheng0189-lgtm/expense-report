@@ -1,7 +1,7 @@
 import {
   isValidPin, roleLabel, filterByStore, escapeHtml,
 } from './admin_util.js';
-import { captureFaceViaModal } from './face_capture_modal.js';
+import { captureFaceInline } from './face_capture_modal.js';
 
 export function renderAccounts(container, ctx) {
   const { identity, storeId, stores, api } = ctx;
@@ -80,7 +80,7 @@ export function renderAccounts(container, ctx) {
     listEl.querySelectorAll('tr[data-uid]').forEach((tr) => {
       const uid = parseInt(tr.dataset.uid, 10);
       tr.querySelector('[data-act="pw"]').addEventListener('click', () => resetPw(uid));
-      tr.querySelector('[data-act="face"]').addEventListener('click', () => enrollFace(uid));
+      tr.querySelector('[data-act="face"]').addEventListener('click', () => enrollFace(uid, tr));
       const totpBtn = tr.querySelector('[data-act="totp"]');
       if (totpBtn) totpBtn.addEventListener('click', () => setupTotp(uid));
       tr.querySelector('[data-act="active"]').addEventListener('click', () =>
@@ -149,9 +149,17 @@ export function renderAccounts(container, ctx) {
     } catch (e) { setMsg('刪除失敗，請重試', false); }
   }
 
-  async function enrollFace(uid) {
+  async function enrollFace(uid, tr) {
     setMsg('', true);
-    const face = await captureFaceViaModal('錄臉');
+    // 就地：在該列正下方插入一列相機區（比照 webapp，不用彈窗、不跑到頁尾）
+    const camTr = document.createElement('tr');
+    camTr.className = 'acc-cam-row';
+    const td = document.createElement('td');
+    td.colSpan = 4;
+    camTr.appendChild(td);
+    tr.after(camTr);
+    const face = await captureFaceInline(td);
+    camTr.remove();
     if (!face) return;  // 取消
     try {
       const { status, data } = await api.enrollFace(uid, face);
@@ -203,11 +211,14 @@ export function renderAccounts(container, ctx) {
     if (capBtn) capBtn.textContent = '錄臉';
   }
 
-  // 新增帳號表單內的錄臉：彈出錄臉視窗，確認後存 pendingFace（建立後套用）
+  // 新增帳號表單內的錄臉：就地在錄臉鈕下方開相機（同卡片內），確認後存 pendingFace（建立後套用）
   async function captureForCreate() {
     const st = container.querySelector('#acc-cap-status');
     const capBtn = container.querySelector('#acc-cap');
-    const face = await captureFaceViaModal('錄臉');
+    const mount = container.querySelector('#acc-cam-inline');
+    capBtn.disabled = true;                       // 錄臉進行中：避免重複開相機
+    const face = await captureFaceInline(mount);
+    capBtn.disabled = false;
     if (!face) return;  // 取消：保留原狀態
     pendingFace = face;
     capBtn.textContent = '重拍';
@@ -236,7 +247,8 @@ export function renderAccounts(container, ctx) {
         <button class="wk-btn wk-btn-secondary" id="acc-cap" type="button">錄臉</button>
         <span class="ap-face-status" id="acc-cap-status" style="color:#888;">未錄臉（必填）</span>
         <button class="wk-btn wk-btn-primary" id="acc-add" type="button">建立帳號</button>
-      </div>`;
+      </div>
+      <div id="acc-cam-inline"></div>`;
     const pw = createEl.querySelector('#acc-pw');
     pw.addEventListener('input', () => { pw.value = pw.value.replace(/\D/g, '').slice(0, 6); });
     createEl.querySelector('#acc-cap').addEventListener('click', captureForCreate);
