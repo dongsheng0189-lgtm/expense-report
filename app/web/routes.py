@@ -49,8 +49,11 @@ def index():
 
 @web_bp.get("/sw.js")
 def service_worker():
-    return send_from_directory(
+    resp = send_from_directory(
         os.path.join(current_app.root_path, "static"),
         "sw.js",
         mimetype="application/javascript",
     )
+    # SW 腳本絕不快取：確保瀏覽器每次都重新檢查、可靠偵測到新版 SW。
+    resp.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
+    return resp

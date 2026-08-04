@@ -41,6 +41,9 @@ class Config:
     SQLALCHEMY_DATABASE_URI = _DATABASE_URL
     SQLALCHEMY_ENGINE_OPTIONS = engine_options(_DATABASE_URL)
     SQLALCHEMY_TRACK_MODIFICATIONS = False
+    # 靜態檔不長快取：改成 no-cache（每次載入向伺服器 revalidate，未變回 304）。
+    # 根治 PWA 吃舊 JS——瀏覽器 HTTP 快取不再壓著舊檔（配合 sw.js 的 network-first + cache:reload）。
+    SEND_FILE_MAX_AGE_DEFAULT = 0
     SESSION_COOKIE_HTTPONLY = True
     SESSION_COOKIE_SAMESITE = "Lax"
     SESSION_COOKIE_SECURE = os.environ.get("SESSION_COOKIE_SECURE", "false").lower() == "true"

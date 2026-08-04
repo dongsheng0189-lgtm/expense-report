@@ -7,7 +7,7 @@
  */
 // CACHE_NAME 現在只用於「離線快取的版本命名」；因 /static/ 已改 network-first，
 // 前端改動線上會即時生效、不再需要為了讓改動生效而 bump（bump 只影響離線快取汰換）。
-const CACHE_NAME = 'calc-v126';
+const CACHE_NAME = 'calc-v127';
 const STATIC_URLS = [
   '/',
   '/static/css/app.css',
@@ -74,7 +74,8 @@ async function networkFirst(request) {
 async function staticNetworkFirst(request) {
   const cache = await caches.open(CACHE_NAME);
   try {
-    const resp = await fetch(request);
+    // cache:'reload' → 直接向伺服器抓、繞過瀏覽器 HTTP 快取（否則 4hr HTTP 快取會回舊 JS）。
+    const resp = await fetch(request, { cache: 'reload' });
     if (resp && resp.ok) {
       cache.put(request, resp.clone());
       return resp;
