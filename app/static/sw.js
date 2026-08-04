@@ -1,13 +1,13 @@
 /**
  * Service Worker — PWA 離線殼
- *   - /static/*：cache-first（計算機離線可用）
+ *   - /static/*：network-first（線上永遠拿最新，離線退回快取讓計算機幌子可用）
  *   - /auth/*、/face/*、/api/*：network-first 且「絕不快取」（認證/影像/匯率）
  *   - 導覽：network-first，離線 fallback 到快取
  * 所有分支保證回傳 Response（避免 respondWith(undefined) 例外）。
  */
-// 靜態資產(js/css)變更時務必 bump 此版本號（如 calc-v2），
-// 否則 cache-first 會讓客戶端持續使用舊檔（見下方 STATIC_URLS 的 cache-first 分支）。
-const CACHE_NAME = 'calc-v125';
+// CACHE_NAME 現在只用於「離線快取的版本命名」；因 /static/ 已改 network-first，
+// 前端改動線上會即時生效、不再需要為了讓改動生效而 bump（bump 只影響離線快取汰換）。
+const CACHE_NAME = 'calc-v126';
 const STATIC_URLS = [
   '/',
   '/static/css/app.css',
@@ -70,6 +70,23 @@ async function networkFirst(request) {
   }
 }
 
+// 靜態資產 network-first：線上永遠拿最新並回寫快取；離線/失敗才退回快取。
+async function staticNetworkFirst(request) {
+  const cache = await caches.open(CACHE_NAME);
+  try {
+    const resp = await fetch(request);
+    if (resp && resp.ok) {
+      cache.put(request, resp.clone());
+      return resp;
+    }
+    const cached = await cache.match(request);
+    return cached || resp;   // 非 ok（暫時 5xx 等）→ 有快取先兜底
+  } catch (err) {
+    const cached = await cache.match(request);
+    return cached || Response.error();
+  }
+}
+
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
 
@@ -83,18 +100,10 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 靜態：cache-first
+  // 靜態(js/css)：network-first（根治「吃舊快取」——線上一律先拿最新，順手更新快取；
+  // 抓不到才退回快取，讓計算機離線幌子仍可用）。這樣改前端不必再 bump/手動清快取。
   if (url.pathname.startsWith('/static/')) {
-    event.respondWith(
-      caches.match(event.request).then((cached) => {
-        if (cached) return cached;
-        return fetch(event.request).then((resp) => {
-          const clone = resp.clone();
-          caches.open(CACHE_NAME).then((c) => c.put(event.request, clone));
-          return resp;
-        }).catch(() => Response.error());
-      })
-    );
+    event.respondWith(staticNetworkFirst(event.request));
     return;
   }
 
