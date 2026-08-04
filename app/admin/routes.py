@@ -578,7 +578,7 @@ def security_overview():
     active.sort(key=lambda x: x["locked_until"], reverse=True)
 
     evs = (SecurityEvent.query
-           .order_by(SecurityEvent.created_at.desc()).limit(50).all())
+           .order_by(SecurityEvent.created_at.desc()).limit(10).all())
     events = [{
         "id": e.id, "event_type": e.event_type, "detail": e.detail,
         "created_at": _aware(e.created_at).isoformat() if e.created_at else None,
@@ -686,6 +686,27 @@ def security_block_device(lock_id):
     if dev is None:
         return jsonify(status="error", message="此鎖定無對應裝置（查無此裝置）"), 400
     _revoke_device_row(dev)
+    db.session.commit()
+    return jsonify(status="ok")
+
+
+@admin_bp.post("/security/events/<int:event_id>/delete")
+@role_required("super_admin")
+def security_delete_event(event_id):
+    """刪除單筆資安事件；並記一筆「已讀」的軌跡事件（誰/何時/刪了什麼）。
+    操作記錄頁綁單據+分店、放不下全域資安動作，故軌跡記在資安事件流本身。"""
+    ev = db.session.get(SecurityEvent, event_id)
+    if ev is None:
+        return jsonify(status="error", message="event not found"), 404
+    actor = current_user()
+    now = datetime.now(timezone.utc)
+    snippet = (ev.detail or ev.event_type or "")[:80]
+    db.session.delete(ev)
+    db.session.add(SecurityEvent(
+        event_type="event_deleted",
+        detail=f"{actor.name} 刪除資安事件 #{event_id}：{snippet}",
+        created_at=now, acknowledged_at=now, acknowledged_by=actor.id,  # 記為已讀，不增未讀數
+    ))
     db.session.commit()
     return jsonify(status="ok")
 

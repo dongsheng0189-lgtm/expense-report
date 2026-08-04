@@ -138,3 +138,38 @@ def test_lock_actions_and_ack_forbidden_for_non_super_admin(app):
     assert r1.status_code == 403
     assert r2.status_code == 403
     assert r3.status_code == 403
+
+
+def test_delete_security_event_and_logs_trail(app):
+    # 刪除單筆資安事件：該筆消失，且新增一筆「已讀」的刪除軌跡事件（誰/刪了什麼）
+    ids = _base(app)
+    with app.app_context():
+        ev = SecurityEvent(event_type="login_lockout", detail="測試事件")
+        db.session.add(ev); db.session.commit()
+        ev_id = ev.id
+    c = _login_as(app, ids["sa"])
+    r = c.post(f"/admin/security/events/{ev_id}/delete")
+    assert r.status_code == 200 and r.get_json()["status"] == "ok"
+    with app.app_context():
+        assert db.session.get(SecurityEvent, ev_id) is None            # 原事件已刪
+        trail = SecurityEvent.query.filter_by(event_type="event_deleted").all()
+        assert len(trail) == 1                                          # 留下一筆刪除軌跡
+        assert "老闆" in trail[0].detail and f"#{ev_id}" in trail[0].detail
+        assert trail[0].acknowledged_at is not None                    # 軌跡記為已讀、不增未讀數
+
+
+def test_delete_security_event_missing_404(app):
+    ids = _base(app)
+    c = _login_as(app, ids["sa"])
+    assert c.post("/admin/security/events/999999/delete").status_code == 404
+
+
+def test_manager_cannot_delete_security_event(app):
+    # 資安頁限經理(super_admin)：店長(manager)無權
+    ids = _base(app)
+    with app.app_context():
+        ev = SecurityEvent(event_type="login_lockout", detail="x")
+        db.session.add(ev); db.session.commit()
+        ev_id = ev.id
+    c = _login_as(app, ids["mgr"], uid="devMgr")
+    assert c.post(f"/admin/security/events/{ev_id}/delete").status_code == 403

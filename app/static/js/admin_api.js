@@ -48,6 +48,7 @@ export const api = {
   securityAck: () => req('POST', '/admin/security/ack'),
   securityUnlock: (id) => req('POST', `/admin/security/locks/${id}/unlock`),
   securityBlockDevice: (id) => req('POST', `/admin/security/locks/${id}/block-device`),
+  securityDeleteEvent: (id) => req('POST', `/admin/security/events/${id}/delete`),
   pushPublicKey: () => req('GET', '/admin/push/public-key'),
   pushSubscribe: (payload) => req('POST', '/admin/push/subscribe', payload),
   pushUnsubscribe: (payload) => req('POST', '/admin/push/unsubscribe', payload),
