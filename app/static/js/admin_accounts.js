@@ -244,9 +244,11 @@ export function renderAccounts(container, ctx) {
         <input class="wk-input" type="text" id="acc-name" placeholder="姓名" autocomplete="off">
         <input class="wk-input" type="password" id="acc-pw" placeholder="6位密碼" inputmode="numeric" maxlength="6" autocomplete="off">
         ${roleSel} ${storeSel}
+        <button class="wk-btn wk-btn-primary" id="acc-add" type="button">建立帳號</button>
+      </div>
+      <div class="wk-card-body wk-toolbar-row" style="align-items:center;">
         <button class="wk-btn wk-btn-secondary" id="acc-cap" type="button">錄臉</button>
         <span class="ap-face-status" id="acc-cap-status" style="color:#888;">未錄臉（必填）</span>
-        <button class="wk-btn wk-btn-primary" id="acc-add" type="button">建立帳號</button>
       </div>
       <div id="acc-cam-inline"></div>`;
     const pw = createEl.querySelector('#acc-pw');
