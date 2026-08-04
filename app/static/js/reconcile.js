@@ -392,7 +392,6 @@ export async function showReconcilePanel(identity) {
           <input type="date" id="rc-f-to" class="wk-input" value="${f.date_to}">
           <button class="wk-btn wk-btn-sm wk-btn-primary" id="rc-f-apply" type="button">套用</button>
           <button class="wk-btn wk-btn-sm wk-btn-secondary" id="rc-f-clear" type="button">清除</button>
-          <button class="wk-btn wk-btn-sm wk-btn-secondary" id="rc-refresh" type="button">↻ 重整</button>
           <button class="wk-btn wk-btn-sm wk-btn-secondary" id="rc-manual-open" type="button">新增單據</button>
         </div>
         <div class="wk-toolbar-row">
@@ -587,10 +586,6 @@ export async function showReconcilePanel(identity) {
     body.querySelector('#rc-f-clear').addEventListener('click', () => {
       // 清除：所有篩選條件回預設（狀態/店/分類/日期/期間全部清空＝目前期間、全部）
       state.filters = { status: '', store_id: '', category_id: '', date_from: '', date_to: '', period_id: '' };
-      state.batchMsg = '';
-      renderReconcile(body);
-    });
-    body.querySelector('#rc-refresh').addEventListener('click', () => {
       state.batchMsg = '';
       renderReconcile(body);
     });
