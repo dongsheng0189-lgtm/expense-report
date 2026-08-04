@@ -4,7 +4,7 @@ from datetime import date, datetime, timezone
 from flask import request, jsonify
 
 from app.extensions import db
-from app.models import Expense, Store, Category, User
+from app.models import Expense, Store, Category, User, hidden_store_ids
 from app.models.user import display_name
 from app.auth.decorators import role_required, current_user
 from app.audit.log import record_reconcile, record_reject, snapshot, log_edit_if_changed
@@ -58,9 +58,11 @@ def stores():
     """會計端店別下拉：回 id + name，但 name 值一律填店的英文代號（code）——
     全系統以代號識別、不露店名（user 決策）。維持 {id,name} 欄位形狀（白名單不含 code/secret 鍵）。
     不走 admin 藍圖（admin 的 /admin/stores 是 manager/super_admin 專用，會計不應被放進 admin 權限範圍）。"""
-    # 只回「可檢視」的店（viewable）——不勾的店從選店選單隱藏
-    rows = Store.query.filter(Store.viewable.is_(True)).order_by(Store.code.asc()).all()
-    return jsonify(status="ok", stores=[{"id": s.id, "name": s.code} for s in rows])
+    # 只回「目前登入者可檢視」的店——每帳號各自隱藏（見 UserHiddenStore）；會計無隱藏設定→看全部
+    hidden = hidden_store_ids(current_user())
+    rows = Store.query.order_by(Store.code.asc()).all()
+    return jsonify(status="ok", stores=[
+        {"id": s.id, "name": s.code} for s in rows if s.id not in hidden])
 
 
 @reconcile_bp.get("/pending")

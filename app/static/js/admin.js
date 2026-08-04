@@ -160,7 +160,7 @@ export async function showAdminPanel(identity) {
       return `<tr>
         <td><span class="wk-sc-code">${escapeHtml(s.code)}</span></td>
         <td>${st}</td>
-        <td><label class="wk-chk-inline"><input type="checkbox" class="st-viewable" data-id="${s.id}"${view ? ' checked' : ''}>顯示於選單／月報表<span class="wk-chk-note">${view ? '' : '（已隱藏，不影響營運）'}</span></label></td>
+        <td><label class="wk-chk-inline"><input type="checkbox" class="st-viewable" data-id="${s.id}"${view ? ' checked' : ''}>顯示於我的選單／月報表<span class="wk-chk-note">${view ? '（僅影響你自己）' : '（已對你隱藏，不影響營運/他人）'}</span></label></td>
         <td>${linkBtn}</td>
         <td class="wk-store-ip-cell">
           <div class="wk-store-ip-cur">${ipsText}</div>

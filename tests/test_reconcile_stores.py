@@ -60,14 +60,16 @@ def test_accountant_sees_all_stores(client, app, two_stores):
 
 
 def test_non_viewable_store_hidden_from_dropdown(client, app, two_stores):
-    from app.models import Store
+    # 每帳號獨立：把 s1 對「請求者」設為隱藏 → 該帳號的選單看不到 s1
+    from app.models import User, UserHiddenStore
     with app.app_context():
-        s = db.session.get(Store, two_stores["store_ids"][0])
-        s.viewable = False
+        acct_id = User.query.filter_by(role="accountant").first().id
+        db.session.add(UserHiddenStore(
+            user_id=acct_id, store_id=two_stores["store_ids"][0]))
         db.session.commit()
     login_accountant(client, app)
     ids = {s["id"] for s in client.get("/reconcile/stores").get_json()["stores"]}
-    assert two_stores["store_ids"][0] not in ids      # 不勾檢視 → 選單看不到
+    assert two_stores["store_ids"][0] not in ids      # 隱藏 → 選單看不到
     assert two_stores["store_ids"][1] in ids
 
 

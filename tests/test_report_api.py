@@ -110,10 +110,12 @@ def test_accountant_sees_correct_cross_table(client, app, two_store_two_major):
 
 
 def test_non_viewable_store_excluded_from_report(client, app, two_store_two_major):
-    # 把 s2 設為不可檢視 → 報表欄位與其單據(食物 120/-20)都不出現
-    from app.models import Store
+    # 每帳號獨立：把 s2 對「請求者」設為隱藏 → 報表欄位與其單據(食物 120/-20)都不出現
+    from app.models import User, UserHiddenStore
     with app.app_context():
-        db.session.get(Store, two_store_two_major["store_ids"][1]).viewable = False
+        acct_id = User.query.filter_by(role="accountant").first().id
+        db.session.add(UserHiddenStore(
+            user_id=acct_id, store_id=two_store_two_major["store_ids"][1]))
         db.session.commit()
     _login(client, app, "accountant")
     body = client.get(f"/reports/monthly?period_id={two_store_two_major['period_id']}").get_json()

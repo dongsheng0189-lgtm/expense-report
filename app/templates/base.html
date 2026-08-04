@@ -12,9 +12,21 @@
 <body>
   {% block body %}{% endblock %}
   <script>
+    // Service Worker 註冊 + 自動更新：改前端 bump CACHE_NAME 後，手機不必手動清快取。
+    // 一有新 SW 接管（skipWaiting+claim→controllerchange）就自動重載一次，立刻吃到新前端。
     if ('serviceWorker' in navigator) {
-      window.addEventListener('load', () =>
-        navigator.serviceWorker.register('/sw.js').catch(() => {}));
+      let swReloaded = false;
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (swReloaded) return;   // 每次載入最多重載一次，避免迴圈
+        swReloaded = true;
+        window.location.reload();
+      });
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('/sw.js').then((reg) => {
+          reg.update().catch(() => {});                                  // 進站即檢查更新
+          setInterval(() => reg.update().catch(() => {}), 60 * 60 * 1000); // 長開時每小時再查
+        }).catch(() => {});
+      });
     }
   </script>
   {% block scripts %}{% endblock %}

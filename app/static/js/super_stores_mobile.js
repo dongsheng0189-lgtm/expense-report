@@ -30,7 +30,7 @@ export async function renderStoresPane(container, { onChanged } = {}) {
         <div class="mb-store-top"><span class="mb-store-code">${escapeHtml(s.code)}</span>
           <span class="mb-store-conn ${conn ? 'on' : 'off'}">${conn ? '對外收單中' : '已停止對外'}</span></div>
         <label class="mb-store-toggle"><input type="checkbox" class="st-view"${view ? ' checked' : ''}>
-          <span>顯示於選單／月報表${view ? '' : '（已隱藏，不影響營運）'}</span></label>
+          <span>顯示於我的選單／月報表${view ? '（僅影響你自己）' : '（已對你隱藏，不影響營運/他人）'}</span></label>
         <button class="mb-store-kill${conn ? '' : ' is-off'}" data-act="conn" type="button">${conn ? '停止對外連結（kill-switch）' : '恢復對外連結'}</button>
         <div class="mb-store-ip">
           <div class="mb-store-ip-hint">地點限定 IP：<span class="mb-store-ip-cur">${ipsText}</span></div>

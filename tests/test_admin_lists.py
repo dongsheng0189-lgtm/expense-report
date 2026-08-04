@@ -100,6 +100,28 @@ def test_super_admin_toggles_store_viewable(app):
     assert stores[ids["b"]]["viewable"] is True
 
 
+def test_store_viewable_is_per_account_independent(app):
+    # 兩個經理各藏各的：經理1 隱藏 A 店，不影響經理2 的可視設定
+    ids = _base(app)
+    with app.app_context():
+        sa2 = User(name="業主2", role="super_admin"); sa2.set_password("pw")
+        sa2_dev = Device(client_uid="devSA2", store_id=ids["a"], is_approved=True)
+        db.session.add_all([sa2, sa2_dev]); db.session.commit()
+        sa2_id = sa2.id
+    c1 = _login_as(app, ids["sa"], uid="devSA")
+    c2 = _login_as(app, sa2_id, uid="devSA2")
+    # 經理1 隱藏 A 店
+    assert c1.post(f"/admin/stores/{ids['a']}/viewable", json={"viewable": False}).status_code == 200
+    s1 = {s["id"]: s for s in c1.get("/admin/stores").get_json()["stores"]}
+    s2 = {s["id"]: s for s in c2.get("/admin/stores").get_json()["stores"]}
+    assert s1[ids["a"]]["viewable"] is False   # 經理1：A 隱藏
+    assert s2[ids["a"]]["viewable"] is True     # 經理2：不受影響、A 仍可視
+    # 經理1 再取消隱藏 → 恢復可視
+    assert c1.post(f"/admin/stores/{ids['a']}/viewable", json={"viewable": True}).status_code == 200
+    s1b = {s["id"]: s for s in c1.get("/admin/stores").get_json()["stores"]}
+    assert s1b[ids["a"]]["viewable"] is True
+
+
 def test_store_viewable_forbidden_for_manager_and_bad_body(app):
     ids = _base(app)
     sa = _login_as(app, ids["sa"], uid="devSA")

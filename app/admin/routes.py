@@ -8,6 +8,7 @@ from sqlalchemy.exc import IntegrityError
 from app.extensions import db
 from app.models.user import User, ROLES, is_valid_pin
 from app.models.store import Store
+from app.models.user_hidden_store import UserHiddenStore, hidden_store_ids
 from app.models.device import Device
 from app.models.login_lock import LoginLock
 from app.models.security_event import SecurityEvent
@@ -59,9 +60,10 @@ def list_stores():
     actor = current_user()
     is_super = actor is not None and actor.role == "super_admin"
     stores = Store.query.order_by(Store.id).all()
+    hidden = hidden_store_ids(actor)   # 「可視」改成依目前登入者算（每帳號獨立）
     return jsonify(status="ok", stores=[
         {"id": s.id, "name": s.name, "code": s.code,
-         "active": s.active, "viewable": s.viewable,
+         "active": s.active, "viewable": s.id not in hidden,
          **({"allowed_ips": s.get_allowed_ips()} if is_super else {})} for s in stores
     ])
 
@@ -101,8 +103,8 @@ def set_store_active(store_id):
 @admin_bp.post("/stores/<int:store_id>/viewable")
 @role_required("super_admin")
 def set_store_viewable(store_id):
-    """設定店別是否出現在檢視裡（選店選單／月報表等，僅經理）：不勾→從檢視隱藏，
-    但不影響該店營運（與 active 對外連結分開）。"""
+    """設定店別是否出現在「目前這位經理自己」的檢視裡（選店選單／月報表等）：
+    每帳號獨立（見 UserHiddenStore），改自己的不影響其他經理；也不影響該店營運。"""
     data = request.get_json(silent=True) or {}
     viewable = data.get("viewable")
     if not isinstance(viewable, bool):
@@ -110,7 +112,14 @@ def set_store_viewable(store_id):
     store = db.session.get(Store, store_id)
     if store is None:
         return jsonify(status="error", message="store not found"), 404
-    store.viewable = viewable
+    actor = current_user()
+    row = UserHiddenStore.query.filter_by(user_id=actor.id, store_id=store_id).first()
+    if viewable:
+        if row is not None:
+            db.session.delete(row)   # 取消隱藏 → 顯示
+    else:
+        if row is None:
+            db.session.add(UserHiddenStore(user_id=actor.id, store_id=store_id))  # 加入隱藏
     db.session.commit()
     return jsonify(status="ok")
 

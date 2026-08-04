@@ -3,8 +3,8 @@ from datetime import datetime, timezone
 from flask import request, jsonify
 
 from app.extensions import db
-from app.models import Expense, Category, Store, AccountingPeriod
-from app.auth.decorators import role_required
+from app.models import Expense, Category, Store, AccountingPeriod, hidden_store_ids
+from app.auth.decorators import role_required, current_user
 from app.reports import report_bp
 from app.reports.service import build_cross_table
 from app.periods.service import (get_or_create_period, effective_status,
@@ -26,8 +26,11 @@ def monthly():
     maybe_autoclose(period, now)
     db.session.commit()
 
-    # 月報表只納入「可檢視」的店（viewable）；不勾的店連同其單據都不出現在報表
-    viewable_stores = Store.query.filter(Store.viewable.is_(True)).order_by(Store.code.asc()).all()
+    # 月報表只納入「目前登入者可檢視」的店；每帳號各自隱藏（見 UserHiddenStore）。
+    # 會計無隱藏設定→全部店都納入；每位經理各看各的。
+    hidden = hidden_store_ids(current_user())
+    viewable_stores = [s for s in Store.query.order_by(Store.code.asc()).all()
+                       if s.id not in hidden]
     viewable_ids = [s.id for s in viewable_stores]
     rows = Expense.query.filter(
         Expense.period_id == period.id,
