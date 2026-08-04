@@ -1,6 +1,7 @@
 import { reportIfLocationBlocked } from './location_block.js';
 import { reportIfReauthRequired } from './reauth_lock.js';
 import { reportIfSessionExpired } from './session_guard.js';
+import { reportIfDeviceRevoked } from './device_gate.js';
 
 async function jsonFetch(url, opts) {
   const res = await fetch(url, opts);
@@ -8,6 +9,7 @@ async function jsonFetch(url, opts) {
   reportIfLocationBlocked(res.status, data);
   reportIfReauthRequired(res.status, data);
   reportIfSessionExpired(res.status, data);
+  reportIfDeviceRevoked(res.status, data);
   return { status: res.status, data };
 }
 export const captureUpload = (image) => jsonFetch('/expenses', {

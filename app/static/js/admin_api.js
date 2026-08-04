@@ -1,6 +1,7 @@
 import { reportIfLocationBlocked } from './location_block.js';
 import { reportIfReauthRequired } from './reauth_lock.js';
 import { reportIfSessionExpired } from './session_guard.js';
+import { reportIfDeviceRevoked } from './device_gate.js';
 
 async function req(method, url, body) {
   const opts = { method, headers: {} };
@@ -13,6 +14,7 @@ async function req(method, url, body) {
   reportIfLocationBlocked(res.status, data);
   reportIfReauthRequired(res.status, data);
   reportIfSessionExpired(res.status, data);
+  reportIfDeviceRevoked(res.status, data);
   return { status: res.status, data };
 }
 

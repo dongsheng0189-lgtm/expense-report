@@ -10,15 +10,85 @@ export function renderAccounts(container, ctx) {
   container.innerHTML = `
     <div class="wk-card" id="acc-create"></div>
     <div class="wk-msg" id="acc-msg"></div>
-    <div id="acc-list">載入中…</div>
-    <video id="acc-video" autoplay playsinline muted class="ap-video" style="display:none;"></video>
-    <canvas id="acc-canvas" style="display:none;"></canvas>`;
+    <div id="acc-list">載入中…</div>`;
 
   const msg = container.querySelector('#acc-msg');
-  const video = container.querySelector('#acc-video');
-  const canvas = container.querySelector('#acc-canvas');
-  const cam = new Camera(video, canvas);
   let pendingFace = null;  // 建帳號時一併擷取的人臉（建立後套用），影像不落地
+
+  // 彈出錄臉視窗：開相機→拍攝→確認/重拍。回傳擷取的 dataURL；取消回 null。
+  // 影像不落地：只存記憶體、關窗即停相機。放彈窗避免被帳號清單擠到畫面外。
+  function captureFaceViaModal(title = '錄臉') {
+    return new Promise((resolve) => {
+      const bd = document.createElement('div');
+      bd.className = 'wk-modal-backdrop open';
+      bd.innerHTML = `<div class="wk-modal" role="dialog" aria-modal="true">
+        <div class="wk-modal-head"><div class="wk-modal-title">${escapeHtml(title)}</div>
+          <button class="wk-modal-x" type="button" aria-label="關閉">×</button></div>
+        <div class="wk-modal-body" style="display:flex;flex-direction:column;gap:10px;align-items:center;">
+          <video id="fm-video" autoplay playsinline muted class="ap-video" style="display:none;"></video>
+          <img id="fm-shot" alt="已擷取" style="display:none;max-width:100%;border-radius:8px;">
+          <canvas id="fm-canvas" style="display:none;"></canvas>
+          <div class="wk-msg" id="fm-msg" style="min-height:1.2em;"></div>
+        </div>
+        <div class="wk-modal-foot">
+          <button class="wk-btn wk-btn-primary" id="fm-shoot" type="button">拍攝</button>
+          <button class="wk-btn wk-btn-secondary" id="fm-retake" type="button" style="display:none;">重拍</button>
+          <button class="wk-btn wk-btn-primary" id="fm-confirm" type="button" style="display:none;">確認</button>
+          <button class="wk-btn wk-btn-secondary" id="fm-cancel" type="button">取消</button>
+        </div></div>`;
+      document.body.appendChild(bd);
+
+      const vid = bd.querySelector('#fm-video');
+      const cnv = bd.querySelector('#fm-canvas');
+      const shot = bd.querySelector('#fm-shot');
+      const fmMsg = bd.querySelector('#fm-msg');
+      const btnShoot = bd.querySelector('#fm-shoot');
+      const btnRetake = bd.querySelector('#fm-retake');
+      const btnConfirm = bd.querySelector('#fm-confirm');
+      const btnCancel = bd.querySelector('#fm-cancel');
+      const localCam = new Camera(vid, cnv);
+      let captured = null;
+
+      const cleanup = () => { localCam.stop(); bd.remove(); document.removeEventListener('keydown', onKey); };
+      const done = (val) => { cleanup(); resolve(val); };
+      const onKey = (e) => { if (e.key === 'Escape') done(null); };
+      document.addEventListener('keydown', onKey);
+
+      async function startPreview() {
+        captured = null;
+        shot.style.display = 'none';
+        btnRetake.style.display = 'none';
+        btnConfirm.style.display = 'none';
+        btnShoot.style.display = '';
+        try {
+          await localCam.start();
+          vid.style.display = 'block';
+          fmMsg.textContent = '對準鏡頭後按「拍攝」'; fmMsg.style.color = '#888';
+        } catch (e) {
+          fmMsg.textContent = '無法開啟鏡頭'; fmMsg.style.color = '#c62828';
+          btnShoot.disabled = true;
+        }
+      }
+
+      btnShoot.addEventListener('click', () => {
+        captured = localCam.capture();
+        if (!captured) { fmMsg.textContent = '擷取失敗，請重試'; fmMsg.style.color = '#c62828'; return; }
+        localCam.stop();
+        vid.style.display = 'none';
+        shot.src = captured; shot.style.display = 'block';
+        btnShoot.style.display = 'none';
+        btnRetake.style.display = ''; btnConfirm.style.display = '';
+        fmMsg.textContent = '確認這張，或重拍'; fmMsg.style.color = '#888';
+      });
+      btnRetake.addEventListener('click', startPreview);
+      btnConfirm.addEventListener('click', () => { if (captured) done(captured); });
+      btnCancel.addEventListener('click', () => done(null));
+      bd.querySelector('.wk-modal-x').addEventListener('click', () => done(null));
+      bd.addEventListener('click', (e) => { if (e.target === bd) done(null); });
+
+      startPreview();
+    });
+  }
 
   function setMsg(text, ok) {
     msg.textContent = text;
@@ -156,23 +226,15 @@ export function renderAccounts(container, ctx) {
 
   async function enrollFace(uid) {
     setMsg('', true);
-    if (!cam.isRecording) {
-      try {
-        await cam.start();
-        video.style.display = 'block';
-        setMsg('請對準該員工鏡頭，再按一次「錄臉」', true);
-      } catch (e) { setMsg('無法開啟鏡頭', false); }
-      return;
-    }
+    const face = await captureFaceViaModal('錄臉');
+    if (!face) return;  // 取消
     try {
-      const face = cam.capture();
       const { status, data } = await api.enrollFace(uid, face);
       if (status === 200 && data.status === 'ok') { setMsg('已錄臉', true); await loadList(); }
       else if (status === 403) setMsg('無權限', false);
       else if (data.status === 'face_not_found') setMsg('未偵測到人臉，請重試', false);
       else setMsg('錄臉失敗', false);
     } catch (e) { setMsg('錄臉失敗，請重試', false); }
-    finally { cam.stop(); video.style.display = 'none'; }  // 影像不落地
   }
 
   function showTotpModal(uri, qr) {
@@ -216,21 +278,13 @@ export function renderAccounts(container, ctx) {
     if (capBtn) capBtn.textContent = '錄臉';
   }
 
-  // 新增帳號表單內的錄臉：第一次按開相機，第二次按擷取（存 pendingFace，建立後套用）
+  // 新增帳號表單內的錄臉：彈出錄臉視窗，確認後存 pendingFace（建立後套用）
   async function captureForCreate() {
     const st = container.querySelector('#acc-cap-status');
     const capBtn = container.querySelector('#acc-cap');
-    if (!cam.isRecording) {
-      try {
-        await cam.start();
-        video.style.display = 'block';
-        capBtn.textContent = '拍攝';
-        st.textContent = '對準鏡頭後按「拍攝」'; st.style.color = '#888';
-      } catch (e) { st.textContent = '無法開啟鏡頭'; st.style.color = '#c62828'; }
-      return;
-    }
-    pendingFace = cam.capture();
-    cam.stop(); video.style.display = 'none';  // 影像不落地：擷取後即關鏡頭
+    const face = await captureFaceViaModal('錄臉');
+    if (!face) return;  // 取消：保留原狀態
+    pendingFace = face;
     capBtn.textContent = '重拍';
     st.textContent = '✓ 已擷取（建立後套用）'; st.style.color = '#2e7d32';
   }

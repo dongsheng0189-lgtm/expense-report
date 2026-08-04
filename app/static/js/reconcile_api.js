@@ -1,5 +1,6 @@
 import { reportIfReauthRequired } from './reauth_lock.js';
 import { reportIfSessionExpired } from './session_guard.js';
+import { reportIfDeviceRevoked } from './device_gate.js';
 
 async function j(url, opts) {
   const r = await fetch(url, opts);
@@ -7,6 +8,7 @@ async function j(url, opts) {
   try { data = await r.json(); } catch (e) { /* 非 JSON：留空物件 */ }
   reportIfReauthRequired(r.status, data);
   reportIfSessionExpired(r.status, data);
+  reportIfDeviceRevoked(r.status, data);
   return { status: r.status, data };
 }
 
