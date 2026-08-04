@@ -81,11 +81,16 @@ def register_gates(app):
             return None
         if not session.get("user_id"):
             return None
+        user = current_user()
+        if user is None:
+            # 帳號已被停用/刪除(或不存在)→ 清 session、踢回計算機。
+            # current_user() 已濾 active=True 且 deleted_at IS NULL；前端 session_guard 接 session_expired 導回 /。
+            session.clear()
+            return jsonify(status="session_expired"), 401
         now = int(time.time())
         last = session.get("_last_request_at")
         idle_max = current_app.config.get("IDLE_MAX_SECONDS", 15 * 60)
-        user = current_user()
-        if user is not None and user.role == "accountant":
+        if user.role == "accountant":
             idle_max = current_app.config.get("ACCOUNTANT_IDLE_MAX_SECONDS", 1800)
         if last is not None and now - last > idle_max:
             session.clear()
