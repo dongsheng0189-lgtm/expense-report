@@ -172,6 +172,68 @@ def test_revoke_device(app):
         assert db.session.get(Device, ids["pend_a"]).is_revoked is True
 
 
+def test_delete_device_removes_row_any_status(app):
+    # 刪除：不論狀態都能把裝置列從 DB 永久刪除（此處測已核准的裝置）
+    ids = _base(app)
+    with app.app_context():
+        appr = Device(client_uid="apprA", store_id=ids["a"], is_approved=True)
+        db.session.add(appr); db.session.commit()
+        appr_id = appr.id
+    c = _login_as(app, ids["mgr"])
+    r = c.post(f"/admin/devices/{appr_id}/delete")
+    assert r.status_code == 200
+    assert r.get_json()["status"] == "ok"
+    with app.app_context():
+        assert db.session.get(Device, appr_id) is None
+
+
+def test_delete_revoked_device(app):
+    # 已撤銷的裝置也能刪
+    ids = _base(app)
+    with app.app_context():
+        rev = Device(client_uid="revA", store_id=ids["a"], is_approved=True, is_revoked=True)
+        db.session.add(rev); db.session.commit()
+        rev_id = rev.id
+    c = _login_as(app, ids["mgr"])
+    r = c.post(f"/admin/devices/{rev_id}/delete")
+    assert r.get_json()["status"] == "ok"
+    with app.app_context():
+        assert db.session.get(Device, rev_id) is None
+
+
+def test_delete_device_missing_returns_404(app):
+    ids = _base(app)
+    c = _login_as(app, ids["mgr"])
+    r = c.post("/admin/devices/999999/delete")
+    assert r.status_code == 404
+
+
+def test_manager_cannot_delete_other_store_device(app):
+    ids = _base(app)
+    with app.app_context():
+        other = Device(client_uid="bApprovedDel", store_id=ids["b"], is_approved=True)
+        db.session.add(other); db.session.commit()
+        other_id = other.id
+    c = _login_as(app, ids["mgr"])
+    r = c.post(f"/admin/devices/{other_id}/delete")
+    assert r.status_code == 403
+    with app.app_context():
+        assert db.session.get(Device, other_id) is not None
+
+
+def test_employee_cannot_delete_device(app):
+    ids = _base(app)
+    with app.app_context():
+        emp = User(name="員工", role="employee", store_id=ids["a"]); emp.set_password("pw")
+        db.session.add(emp); db.session.commit()
+        emp_id = emp.id
+    c = _login_as(app, emp_id)
+    r = c.post(f"/admin/devices/{ids['pend_a']}/delete")
+    assert r.status_code == 403
+    with app.app_context():
+        assert db.session.get(Device, ids["pend_a"]) is not None
+
+
 def test_manager_cannot_create_superadmin_via_approve(app):
     ids = _base(app)
     c = _login_as(app, ids["mgr"])

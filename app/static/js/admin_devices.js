@@ -42,11 +42,10 @@ export function renderDevices(container, ctx) {
       const tail = (d.client_uid || '').slice(-6);
       const bound = d.bound_user_id ? userName(d.bound_user_id) : '—';
       const storeCode = d.store_id != null ? (storeMap[d.store_id] || d.store_id) : '—';
-      const actions = (!d.is_approved && !d.is_revoked)
+      const approveBtn = (!d.is_approved && !d.is_revoked)
         ? `<button class="wk-btn wk-btn-secondary" data-act="approve" type="button">核准</button>`
-        : (d.is_approved && !d.is_revoked
-            ? `<button class="wk-btn wk-btn-danger-soft" data-act="revoke" type="button">撤銷</button>`
-            : '');
+        : '';
+      const actions = `${approveBtn}<button class="wk-btn wk-btn-danger-soft" data-act="delete" type="button">刪除</button>`;
       return `
         <tr data-did="${d.id}">
           <td data-label="裝置">${escapeHtml(d.device_name || 'Unknown')}</td>
@@ -70,9 +69,9 @@ export function renderDevices(container, ctx) {
     listEl.querySelectorAll('tr[data-did]').forEach((tr) => {
       const did = parseInt(tr.dataset.did, 10);
       const ap = tr.querySelector('[data-act="approve"]');
-      const rv = tr.querySelector('[data-act="revoke"]');
+      const del = tr.querySelector('[data-act="delete"]');
       if (ap) ap.addEventListener('click', () => showApprove(did, users));
-      if (rv) rv.addEventListener('click', () => revoke(did));
+      if (del) del.addEventListener('click', () => removeDevice(did));
     });
 
     // 頂部「清除待核准」：僅在有待核准（未認證）裝置時顯示
@@ -203,14 +202,14 @@ export function renderDevices(container, ctx) {
     } catch (e) { setMsg('核准失敗，請重試', false); if (btn) btn.disabled = false; }
   }
 
-  async function revoke(did) {
-    if (!confirm('確定撤銷此裝置？')) return;
+  async function removeDevice(did) {
+    if (!confirm('確定刪除此裝置？刪除後該手機需重新註冊並重新核准；若為使用中的已核准裝置，將立即登出。')) return;
     try {
-      const { status, data } = await api.revokeDevice(did);
-      if (status === 200 && data.status === 'ok') { setMsg('已撤銷', true); await loadList(); }
+      const { status, data } = await api.deleteDevice(did);
+      if (status === 200 && data.status === 'ok') { setMsg('已刪除', true); await loadList(); }
       else if (status === 403) setMsg('無權限', false);
-      else setMsg('撤銷失敗', false);
-    } catch (e) { setMsg('撤銷失敗，請重試', false); }
+      else setMsg('刪除失敗', false);
+    } catch (e) { setMsg('刪除失敗，請重試', false); }
   }
 
   loadList();

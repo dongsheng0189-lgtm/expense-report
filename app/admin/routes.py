@@ -502,6 +502,22 @@ def revoke_device(device_id):
     return jsonify(status="ok")
 
 
+@admin_bp.post("/devices/<int:device_id>/delete")
+@role_required("manager", "super_admin")
+def delete_device(device_id):
+    """永久刪除單一裝置列（不論狀態：待核准/已核准/已撤銷皆可）。
+    刪除後該實體手機下次開 app 會自動重新註冊、需重新核准。可見範圍同 revoke。"""
+    actor = current_user()
+    device = db.session.get(Device, device_id)
+    if device is None:
+        return jsonify(status="error", message="device not found"), 404
+    if not _manages_device(actor, device):
+        return jsonify(status="error", message="forbidden"), 403
+    db.session.delete(device)
+    db.session.commit()
+    return jsonify(status="ok")
+
+
 @admin_bp.post("/devices/pending/clear")
 @role_required("manager", "super_admin")
 def clear_pending_devices():
