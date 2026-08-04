@@ -7,7 +7,7 @@
  */
 // 靜態資產(js/css)變更時務必 bump 此版本號（如 calc-v2），
 // 否則 cache-first 會讓客戶端持續使用舊檔（見下方 STATIC_URLS 的 cache-first 分支）。
-const CACHE_NAME = 'calc-v119';
+const CACHE_NAME = 'calc-v120';
 const STATIC_URLS = [
   '/',
   '/static/css/app.css',
@@ -17,6 +17,7 @@ const STATIC_URLS = [
   '/static/js/secret.js',
   '/static/js/fx.js',
   '/static/js/camera.js',
+  '/static/js/face_capture_modal.js',
   '/static/js/auth.js',
   '/static/js/idle_screen.js',
   '/static/js/expenses_util.js',

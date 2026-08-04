@@ -2,7 +2,7 @@ import {
   isValidPin, deviceStatusLabel, sortPendingFirst, roleLabel, escapeHtml,
 } from './admin_util.js';
 import { formatDateTimeTW } from './audit_util.js';
-import { Camera } from './camera.js';
+import { captureFaceViaModal } from './face_capture_modal.js';
 
 export function renderDevices(container, ctx) {
   const { identity, storeId, stores, api } = ctx;
@@ -124,37 +124,28 @@ export function renderDevices(container, ctx) {
           <button class="wk-btn wk-btn-secondary" id="ap-nu-cap" type="button">錄臉</button>
           <span class="ap-face-status" id="ap-nu-cap-status" style="color:#888;">未錄臉（必填）</span>
         </div>
-        <video id="ap-nu-video" autoplay playsinline muted class="ap-video" style="display:none;"></video>
-        <canvas id="ap-nu-canvas" style="display:none;"></canvas>
       </div>
       <div class="wk-modal-foot">
         <button class="wk-btn wk-btn-secondary" id="ap-cancel" type="button">取消</button>
         <button class="wk-btn wk-btn-primary" id="ap-confirm" type="button">確認核准</button>
       </div></div>`;
     document.body.appendChild(bd);
-    const cam = new Camera(bd.querySelector('#ap-nu-video'), bd.querySelector('#ap-nu-canvas'));
     let pendingFace = null;
     const onKey = (e) => { if (e.key === 'Escape') close(); };
-    const close = () => { cam.stop(); bd.remove(); document.removeEventListener('keydown', onKey); };
+    const close = () => { bd.remove(); document.removeEventListener('keydown', onKey); };
     document.addEventListener('keydown', onKey);
     bd.addEventListener('click', (e) => { if (e.target === bd) close(); });
     bd.querySelector('.wk-modal-x').addEventListener('click', close);
     bd.querySelector('#ap-cancel').addEventListener('click', close);
     const pw = bd.querySelector('#ap-nu-pw');
     pw.addEventListener('input', () => { pw.value = pw.value.replace(/\D/g, '').slice(0, 6); });
-    // 建新帳號錄臉（兩段式：開相機→拍攝；影像不落地、擷取後即關）
+    // 建新帳號錄臉：彈出獨立錄臉視窗（避免被核准彈窗內容擠到底部看不到）
     const capBtn = bd.querySelector('#ap-nu-cap');
     const capSt = bd.querySelector('#ap-nu-cap-status');
-    const vid = bd.querySelector('#ap-nu-video');
     capBtn.addEventListener('click', async () => {
-      if (!cam.isRecording) {
-        try { await cam.start(); vid.style.display = 'block'; capBtn.textContent = '拍攝';
-          capSt.textContent = '對準鏡頭後按「拍攝」'; capSt.style.color = '#888'; }
-        catch (e) { capSt.textContent = '無法開啟鏡頭'; capSt.style.color = '#c62828'; }
-        return;
-      }
-      pendingFace = cam.capture();
-      cam.stop(); vid.style.display = 'none';
+      const face = await captureFaceViaModal('錄臉');
+      if (!face) return;  // 取消：保留原狀態
+      pendingFace = face;
       capBtn.textContent = '重拍'; capSt.textContent = '✓ 已錄臉'; capSt.style.color = '#2e7d32';
     });
     const bindStoreSel = bd.querySelector('#ap-bind-store');
