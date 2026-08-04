@@ -31,7 +31,7 @@ const ERR_MSG = {
   next_period_closed: '下一期已封月',
   no_period: '此單尚未歸期',
   already_closed: '已封月',
-  period_not_ended: '期間還在進行中，請先「調整結束日」把本期縮到今天／昨天，再提前封月',
+  period_not_ended: '期間還在進行中：請先把「結束日」改成昨天(或更早)、按下「調整結束日」存檔，再按「提前封月」（設成今天不算結束）',
   bad_close_day: '月結日需 1–28',
   bad_offset: '鎖定偏移需 0–168 小時',
   end_before_start: '結束日不可早於起始日',
