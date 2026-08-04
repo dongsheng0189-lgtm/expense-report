@@ -8,12 +8,13 @@ export function captureFaceViaModal(title = '錄臉') {
   return new Promise((resolve) => {
     const bd = document.createElement('div');
     bd.className = 'wk-modal-backdrop open';
-    bd.innerHTML = `<div class="wk-modal" role="dialog" aria-modal="true">
+    // max-height + 內容可捲：手機上相機預覽較高時，確保底部「拍攝/確認/取消」按鈕永遠看得到。
+    bd.innerHTML = `<div class="wk-modal" role="dialog" aria-modal="true" style="display:flex;flex-direction:column;max-height:85vh;">
       <div class="wk-modal-head"><div class="wk-modal-title">${escapeHtml(title)}</div>
         <button class="wk-modal-x" type="button" aria-label="關閉">×</button></div>
-      <div class="wk-modal-body" style="display:flex;flex-direction:column;gap:10px;align-items:center;">
-        <video id="fm-video" autoplay playsinline muted class="ap-video" style="display:none;"></video>
-        <img id="fm-shot" alt="已擷取" style="display:none;max-width:100%;border-radius:8px;">
+      <div class="wk-modal-body" style="display:flex;flex-direction:column;gap:10px;align-items:center;overflow-y:auto;">
+        <video id="fm-video" autoplay playsinline muted class="ap-video" style="display:none;max-height:48vh;object-fit:cover;"></video>
+        <img id="fm-shot" alt="已擷取" style="display:none;max-width:100%;max-height:48vh;object-fit:contain;border-radius:8px;">
         <canvas id="fm-canvas" style="display:none;"></canvas>
         <div class="wk-msg" id="fm-msg" style="min-height:1.2em;"></div>
       </div>

@@ -327,9 +327,7 @@ export async function showReconcilePanel(identity) {
     const amountLocked = isAmountLocked(e);
     const thumb = e.thumb_url
       ? `<img src="${e.thumb_url}" loading="lazy" class="wk-rcp-thumb au-thumb" data-zoom="${e.image_url || ''}" alt="收據">`
-      : (e.is_no_receipt
-          ? '<span class="wk-rcp-none">—</span>'
-          : '<span class="wk-rcp-none">未上傳圖片</span>');
+      : '<span class="wk-rcp-none">未上傳圖片</span>';
     const { negative } = fmtAmount(e.amount);
     // Step 0 結論：item 沒有 created_at 欄位（見 app/reconcile/serialize.py 白名單），
     // 單據格只放單號／建立者，不放時間；store_name 後端已經是英文代號（_maps 用 s.code），
