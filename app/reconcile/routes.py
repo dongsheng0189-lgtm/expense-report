@@ -13,7 +13,7 @@ from app.reconcile import reconcile_bp
 from app.reconcile.serialize import serialize_reconcile_item
 from app.expenses.amount import parse_amount
 from app.expenses.tasks import _valid_category_id
-from app.expenses.logic import next_day_seq
+from app.expenses.logic import next_day_seq, format_doc_no
 # is_period_closed 用 local import（見各端點內），避免 app.periods.service 頂層
 # import app.expenses.logic 觸發的循環引用（app.expenses → app.audit → app.periods）。
 
@@ -405,9 +405,14 @@ def close_preview(pid):
     p = db.session.get(AccountingPeriod, pid)
     if p is None:
         return jsonify(status="error", message="not found"), 404
-    n = Expense.query.filter(Expense.period_id == pid,
-                             Expense.status == "submitted").count()
-    return jsonify(status="ok", unaudited_count=n, label=p.label)
+    rows = (Expense.query
+            .filter(Expense.period_id == pid, Expense.status == "submitted")
+            .order_by(Expense.business_date.asc(), Expense.day_seq.asc()).all())
+    store_codes = {s.id: s.code for s in Store.query.all()}
+    items = [{"store": store_codes.get(e.store_id, str(e.store_id)),
+              "business_date": e.business_date.isoformat() if e.business_date else "",
+              "doc_no": format_doc_no(e.business_date, e.day_seq)} for e in rows]
+    return jsonify(status="ok", unaudited_count=len(rows), items=items, label=p.label)
 
 
 @reconcile_bp.post("/period/<int:pid>/close")

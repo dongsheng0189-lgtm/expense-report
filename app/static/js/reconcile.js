@@ -391,6 +391,7 @@ export async function showReconcilePanel(identity) {
           ～
           <input type="date" id="rc-f-to" class="wk-input" value="${f.date_to}">
           <button class="wk-btn wk-btn-sm wk-btn-primary" id="rc-f-apply" type="button">套用</button>
+          <button class="wk-btn wk-btn-sm wk-btn-secondary" id="rc-f-clear" type="button">清除</button>
           <button class="wk-btn wk-btn-sm wk-btn-secondary" id="rc-refresh" type="button">↻ 重整</button>
           <button class="wk-btn wk-btn-sm wk-btn-secondary" id="rc-manual-open" type="button">新增單據</button>
         </div>
@@ -583,6 +584,12 @@ export async function showReconcilePanel(identity) {
       state.batchMsg = '';
       renderReconcile(body);
     });
+    body.querySelector('#rc-f-clear').addEventListener('click', () => {
+      // 清除：所有篩選條件回預設（狀態/店/分類/日期/期間全部清空＝目前期間、全部）
+      state.filters = { status: '', store_id: '', category_id: '', date_from: '', date_to: '', period_id: '' };
+      state.batchMsg = '';
+      renderReconcile(body);
+    });
     body.querySelector('#rc-refresh').addEventListener('click', () => {
       state.batchMsg = '';
       renderReconcile(body);
@@ -707,9 +714,16 @@ export async function showReconcilePanel(identity) {
         const { status, data } = await rcApi.closePreview(period.id);
         if (status !== 200) { periodMsg.style.color = '#c62828'; periodMsg.textContent = '讀取失敗，請重試'; return; }
         const n = data.unaudited_count || 0;
+        const items = data.items || [];
+        // 列出是哪幾張沒打勾（店別 日期 單號），最多顯示 8 張、其餘以「…等」帶過
+        let listTxt = '';
+        if (items.length) {
+          const shown = items.slice(0, 8).map((it) => `${it.store} ${it.business_date} ${it.doc_no}`).join('、');
+          listTxt = `\n未打勾：${shown}${items.length > 8 ? ` …等 ${items.length} 張` : ''}`;
+        }
         const ok = await wkConfirm({
           title: '提前封月',
-          desc: `這期還有 ${n} 筆沒打勾，封月後這些單不進帳，確定要封嗎？`,
+          desc: `這期還有 ${n} 筆沒打勾，封月後這些單不進帳，確定要封嗎？${listTxt}`,
           okLabel: '確定封月',
           danger: true,
         });
