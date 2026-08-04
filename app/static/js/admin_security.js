@@ -38,14 +38,13 @@ export async function renderSecurity(container, ctx = {}) {
   }).join('') || '<tr><td colspan="4">目前沒有鎖定中的裝置</td></tr>';
 
   const evRows = (data.events || []).map((e) => `
-      <tr data-ev="${e.id}">
+      <tr>
         <td data-label="狀態">${e.acknowledged
           ? '<span class="wk-badge wk-badge-neutral">已讀</span>'
           : '<span class="wk-badge wk-badge-bad">未讀</span>'}</td>
         <td data-label="時間">${formatDateTimeTW(e.created_at)}</td>
         <td data-label="內容">${escapeHtml(e.detail || '')}</td>
-        <td class="wk-rowbtns"><button class="wk-btn wk-btn-danger-soft wk-btn-sm" data-act="del-ev" type="button">刪除</button></td>
-      </tr>`).join('') || '<tr><td colspan="4">尚無資安事件</td></tr>';
+      </tr>`).join('') || '<tr><td colspan="3">尚無資安事件</td></tr>';
 
   container.innerHTML = `
     <div class="wk-empty" style="margin-bottom:10px;text-align:center;color:#9aa0a6;font-size:12px">系統版本 · ${escapeHtml(data.version || '----')}</div>
@@ -61,7 +60,7 @@ export async function renderSecurity(container, ctx = {}) {
         <button class="wk-btn wk-btn-secondary wk-btn-sm" id="sec-ack" type="button">全部標為已讀</button>
       </div>
       <div class="table-wrap"><table class="wk-table">
-        <thead><tr><th>狀態</th><th>時間</th><th>內容</th><th>操作</th></tr></thead>
+        <thead><tr><th>狀態</th><th>時間</th><th>內容</th></tr></thead>
         <tbody id="sec-events">${evRows}</tbody>
       </table></div>
     </div>`;
@@ -70,14 +69,6 @@ export async function renderSecurity(container, ctx = {}) {
     await api.securityAck();
     if (ctx.onCountChange) ctx.onCountChange(0);
     renderSecurity(container, ctx);
-  });
-  container.querySelectorAll('tr[data-ev]').forEach((row) => {
-    row.querySelector('[data-act="del-ev"]')?.addEventListener('click', async () => {
-      if (!confirm('確定刪除此資安事件？（會留一筆刪除軌跡記錄）')) return;
-      const { status, data: d } = await api.securityDeleteEvent(row.dataset.ev);
-      if (status !== 200 || (d && d.status !== 'ok')) { if (d && d.message) alert(d.message); }
-      renderSecurity(container, ctx);
-    });
   });
   container.querySelectorAll('tr[data-lock]').forEach((row) => {
     const id = row.dataset.lock;
