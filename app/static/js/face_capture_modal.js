@@ -6,15 +6,17 @@ import { Camera } from './camera.js';
 export function captureFaceInline(mountEl) {
   return new Promise((resolve) => {
     mountEl.innerHTML = `
-      <div class="face-inline" style="display:flex;flex-direction:column;gap:8px;align-items:center;margin:8px 0;">
-        <video class="face-inline-video ap-video" autoplay playsinline muted></video>
-        <canvas class="face-inline-canvas" style="display:none;"></canvas>
-        <div class="face-inline-msg wk-msg" style="min-height:1.2em;"></div>
-        <div class="face-inline-btns wk-toolbar-row">
+      <div class="face-inline" style="display:flex;flex-direction:column;gap:8px;align-items:center;margin:8px 0;padding:8px;border:1px solid var(--wk-line-soft,#ccc);border-radius:10px;">
+        <div class="face-inline-btns wk-toolbar-row" style="width:100%;justify-content:center;">
           <button type="button" class="wk-btn wk-btn-primary" data-fi="confirm">確認</button>
           <button type="button" class="wk-btn wk-btn-secondary" data-fi="cancel">取消</button>
         </div>
+        <div class="face-inline-msg wk-msg" style="min-height:1.2em;"></div>
+        <video class="face-inline-video ap-video" autoplay playsinline muted style="max-height:40vh;object-fit:cover;"></video>
+        <canvas class="face-inline-canvas" style="display:none;"></canvas>
       </div>`;
+    // 開啟時把相機區捲進畫面中央——無論它掛在頁面哪裡，使用者都會被帶到相機與按鈕前。
+    try { mountEl.scrollIntoView({ block: 'center' }); } catch (e) { /* 舊瀏覽器忽略 */ }
     const vid = mountEl.querySelector('.face-inline-video');
     const cnv = mountEl.querySelector('.face-inline-canvas');
     const msg = mountEl.querySelector('.face-inline-msg');
