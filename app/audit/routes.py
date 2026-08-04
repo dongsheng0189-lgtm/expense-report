@@ -10,7 +10,7 @@ from app.expenses.amount import parse_amount
 from app.expenses.note import validate_note
 from app.storage.r2 import get_storage
 from app.audit import audit_bp
-from app.audit.log import snapshot, log_edit_if_changed, record_check
+from app.audit.log import snapshot, log_edit_if_changed, record_check, record_void, log_changes
 from app.audit.service import compute_summary
 from app.audit.serialize import serialize_audit_item
 # is_period_closed 用 local import（見 check()），避免 app.periods.service 頂層
@@ -170,6 +170,28 @@ def check(eid):
     e.audited_by = current_user().id
     e.audited_at = datetime.now(timezone.utc)
     record_check(e, current_user().id)
+    db.session.commit()
+    return jsonify(status="ok")
+
+
+@audit_bp.post("/<int:eid>/void")
+@role_required("manager", "super_admin")
+def void(eid):
+    """主管把不需報帳的單作廢：軟刪(status=voided)——從待稽核/彙整/報表消失但保留可查，
+    留 AuditLog(action=void) 軌跡(操作記錄頁看得到誰/何時作廢了哪張)。只限待稽核(未打勾)。"""
+    from app.periods.service import is_period_closed
+    store_id, err = _scope_store_id()
+    if err:
+        return err
+    e, err = _load_in_scope(eid, store_id)
+    if err:
+        return err
+    if e.status not in ("submitted", "rejected"):
+        return jsonify(status="error", message="not voidable"), 409
+    if is_period_closed(e.period_id, datetime.now(timezone.utc)):
+        return jsonify(status="error", message="period_closed"), 409
+    record_void(e, current_user().id)   # 改 status 前記，before 才是原狀態
+    e.status = "voided"
     db.session.commit()
     return jsonify(status="ok")
 
@@ -392,10 +414,19 @@ def audit_logs():
     rows = q.order_by(AuditLog.ts.desc(), AuditLog.id.desc()).all()
     uids = {lg.actor_user_id for lg, _ in rows}
     names = {u.id: display_name(u) for u in User.query.filter(User.id.in_(uids)).all()} if uids else {}
+    # 解析軌跡涉及的分類 id→名稱（before/after 存 category_id），供「修改」顯示 A→B 改了什麼
+    cids = set()
+    for lg, _ in rows:
+        for j in (lg.before_json, lg.after_json):
+            if isinstance(j, dict) and j.get("category_id") is not None:
+                cids.add(j["category_id"])
+    cat_names = ({c.id: c.name for c in Category.query.filter(Category.id.in_(cids)).all()}
+                 if cids else {})
     items = [{"expense_id": lg.expense_id, "summary": exp.summary,
               "doc_no": format_doc_no(exp.business_date, exp.day_seq),
               "actor_name": names.get(lg.actor_user_id),
-              "ts": iso_utc(lg.ts), "action": lg.action}
+              "ts": iso_utc(lg.ts), "action": lg.action,
+              "changes": log_changes(lg.before_json, lg.after_json, cat_names)}
              for lg, exp in rows]
     actors = [{"id": u.id, "name": u.name}
               for u in User.query.filter_by(store_id=store_id, active=True)

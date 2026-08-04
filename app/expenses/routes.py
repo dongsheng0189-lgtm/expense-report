@@ -7,7 +7,7 @@ from app.extensions import db
 from app.models import Expense, Category, User, AuditLog, Handover
 from app.models.user import display_name
 from app.auth.decorators import current_user
-from app.audit.log import snapshot, log_edit_if_changed
+from app.audit.log import snapshot, log_edit_if_changed, log_changes
 from app.images.image_utils import process_upload_image_async
 from app.storage.r2 import get_storage
 from app.expenses import expense_bp
@@ -96,21 +96,6 @@ def detail(eid):
     return jsonify(status="ok", expense=serialize_expense(e, get_storage(), with_main=True, name_by_id=names))
 
 
-def _log_changes(before, after, cat_names):
-    """比對一筆 edit 的 before/after，回改動內容 [{field, from, to}]（供軌跡顯示 A→B）。
-    分類轉名稱；check 動作 before=None → 回空。"""
-    if not isinstance(before, dict) or not isinstance(after, dict):
-        return []
-    out = []
-    if before.get("amount") != after.get("amount"):
-        out.append({"field": "金額", "from": before.get("amount"), "to": after.get("amount")})
-    if before.get("category_id") != after.get("category_id"):
-        out.append({"field": "分類",
-                    "from": cat_names.get(before.get("category_id")),
-                    "to": cat_names.get(after.get("category_id"))})
-    if before.get("note") != after.get("note"):
-        out.append({"field": "備註", "from": before.get("note"), "to": after.get("note")})
-    return out
 
 
 @expense_bp.get("/<int:eid>/logs")
@@ -144,7 +129,7 @@ def logs(eid):
                  if cids else {})
     return jsonify(status="ok", logs=[
         {"actor_name": names.get(r.actor_user_id), "ts": iso_utc(r.ts), "action": r.action,
-         "changes": _log_changes(r.before_json, r.after_json, cat_names)}
+         "changes": log_changes(r.before_json, r.after_json, cat_names)}
         for r in rows
     ])
 
@@ -369,7 +354,7 @@ def submitted():
     cat_names = ({c.id: c.name for c in Category.query.filter(Category.id.in_(cids)).all()}
                  if cids else {})
     out = []
-    keep = ("id", "doc_no", "summary", "amount", "thumb_url", "image_url", "note")
+    keep = ("id", "doc_no", "summary", "amount", "thumb_url", "image_url", "note", "created_at")
     for e in rows:
         d = serialize_expense(e, storage, with_main=True)
         row = {k: d[k] for k in keep if k in d}

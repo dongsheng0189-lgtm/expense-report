@@ -164,11 +164,13 @@ def test_payload_whitelist_hides_audit_metadata(app):
         db.session.add(e); db.session.commit()
     c = _client(app, uid)
     row = c.get("/expenses/submitted").get_json()["expenses"][0]
+    # created_at（員工自己單據的建立時間）現在刻意提供，供複查顯示台灣時間；仍不得洩漏
+    # 主管稽核/改動狀態等 metadata。
     for leaked in ("last_modified_at", "last_modified_fields", "light",
                    "ocr_failed", "ocr_last_error", "is_modified_by_user",
-                   "created_by_name", "created_at", "status", "category_id"):
+                   "created_by_name", "status", "category_id"):
         assert leaked not in row, f"{leaked} 不應出現在員工複查回傳"
-    for wanted in ("id", "doc_no", "amount", "category_name", "image_url", "summary"):
+    for wanted in ("id", "doc_no", "amount", "category_name", "image_url", "summary", "created_at"):
         assert wanted in row, f"{wanted} 應出現在員工複查回傳"
 
 

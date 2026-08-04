@@ -1092,6 +1092,10 @@ tr[data-status="rejected"] .wk-status { background: var(--wk-bad-soft); color: v
 .mb-au-field .mb-au-ro-val.num{ justify-content:flex-end; text-align:right; font-variant-numeric:tabular-nums; font-weight:700; }
 .mb-au-check{ min-height:48px; border:0; border-radius:var(--wk-radius-sm); background:var(--wk-accent);
   color:#fff; font-weight:700; font-size:16.5px; }
+.mb-au-btnrow{ display:flex; gap:8px; }
+.mb-au-btnrow .mb-au-check{ flex:1; }
+.mb-au-void{ min-height:48px; padding:0 18px; border:1px solid var(--wk-bad); border-radius:var(--wk-radius-sm);
+  background:var(--wk-bad-soft); color:var(--wk-bad-ink); font-weight:700; font-size:16.5px; }
 .mb-au-hist-toggle{ align-self:flex-start; min-height:40px; padding:0 4px; border:0; background:none;
   color:var(--wk-accent-ink); font-size:14px; font-weight:600; }
 .mb-au-hist{ border-top:1px dashed var(--wk-line); padding-top:9px; font-size:13px; color:var(--wk-muted); }

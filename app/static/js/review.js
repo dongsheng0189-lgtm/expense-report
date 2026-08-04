@@ -1,6 +1,7 @@
 import { escapeHtml } from './admin_util.js';
 import { openImageLightbox } from './lightbox.js';
 import { formatAmount, sumAmounts } from './expenses_util.js';
+import { formatDateTimeTW } from './audit_util.js';
 import { listSubmitted } from './expenses_api.js';
 
 // 員工唯讀複查：本班已送出、主管尚未交/結班的單。只能看，不能改。
@@ -22,6 +23,7 @@ export async function renderReviewPane(container) {
       <div class="mb-card-meta"><span class="mb-card-id">${escapeHtml(e.doc_no || '')}</span>
         <p class="mb-ro-summary">${escapeHtml(e.summary || '')}</p>
         <span><span class="mb-chip">${escapeHtml(e.category_name || '')}</span></span></div></div>
+      <div class="mb-ro-line"><span class="k">時間</span><span class="v">${escapeHtml(formatDateTimeTW(e.created_at))}</span></div>
       <div class="mb-ro-line"><span class="k">備註</span><span class="v">${e.note ? escapeHtml(e.note) : '—'}</span></div>
       <div class="mb-ro-line"><span class="k">金額</span><span class="mb-ro-amt mb-amt">$${formatAmount(e.amount)}</span></div>`;
     const t = card.querySelector('.au-thumb');

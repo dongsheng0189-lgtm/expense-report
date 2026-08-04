@@ -120,7 +120,9 @@ function cardHtml(e, tree, readOnly = false) {
     </div>`;
   const checkBtn = readOnly
     ? ''
-    : '<button class="mb-au-check" data-act="check" type="button">✓ 打勾</button><div class="mb-au-err" data-f="err"></div>';
+    : '<div class="mb-au-btnrow"><button class="mb-au-check" data-act="check" type="button">✓ 打勾</button>'
+      + '<button class="mb-au-void" data-act="void" type="button">刪除</button></div>'
+      + '<div class="mb-au-err" data-f="err"></div>';
   return `<article class="mb-au-card" data-id="${e.id}">
     <div class="mb-au-top">
       ${thumb}
@@ -177,6 +179,15 @@ function wireCards(body, onSubtotalChange, sid, readOnly = false) {
         if (status === 200) { card.remove(); if (onSubtotalChange) refreshSubtotal(onSubtotalChange, sid); }
         else err.textContent = '打勾失敗';
       } catch { err.textContent = '打勾失敗'; }
+    });
+    card.querySelector('[data-act="void"]').addEventListener('click', async () => {
+      if (!confirm('確定刪除此單？此單將作廢、不列入報帳，但保留紀錄可查（操作記錄看得到誰刪的）。')) return;
+      err.textContent = '';
+      try {
+        const { status } = await api.auditVoid(id, sid);
+        if (status === 200) { card.remove(); if (onSubtotalChange) refreshSubtotal(onSubtotalChange, sid); }
+        else err.textContent = '刪除失敗';
+      } catch { err.textContent = '刪除失敗'; }
     });
   });
 }

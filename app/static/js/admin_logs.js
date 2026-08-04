@@ -53,6 +53,16 @@ export async function renderLogs(container, identity, storeId) {
   const pageInfo = container.querySelector('#lg-pageinfo');
   dsel.value = dates[0]; // 預設最新那天
 
+  const fmtVal = (v) => (v === null || v === undefined || v === '') ? '（空）' : String(v);
+  // 「修改」等動作的改動明細：金額/分類/備註 A→B，讓經理一眼看出改了什麼、好追查。
+  function changesHtml(changes) {
+    if (!changes || !changes.length) return '';
+    const txt = changes
+      .map((c) => `${escapeHtml(c.field)} ${escapeHtml(fmtVal(c.from))}→${escapeHtml(fmtVal(c.to))}`)
+      .join('；');
+    return `<div style="font-size:12px;color:var(--wk-muted);margin-top:2px">${txt}</div>`;
+  }
+
   let allItems = [];
   let page = 1;
 
@@ -65,7 +75,7 @@ export async function renderLogs(container, identity, storeId) {
           <td data-label="員工">${escapeHtml(i.actor_name || '')}</td>
           <td data-label="單號">${escapeHtml(i.doc_no || `#${i.expense_id}`)}</td>
           <td data-label="摘要">${escapeHtml(i.summary || '')}</td>
-          <td data-label="動作">${action_label(i.action)}</td>
+          <td data-label="動作">${action_label(i.action)}${changesHtml(i.changes)}</td>
         </tr>`).join('')
       : '<tr><td colspan="5">當天沒有操作記錄</td></tr>';
     pageInfo.textContent = `第 ${view.page}/${view.totalPages} 頁`;

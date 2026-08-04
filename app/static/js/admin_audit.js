@@ -279,7 +279,7 @@ function rowHtml(e, tree, readOnly = false) {
   const trailHtml = e.has_audit_log ? `<button class="au-trail-btn" data-trail="${e.id}" type="button">歷程</button>` : '';
   const actionCell = readOnly
     ? `${rejectHtml}${trailHtml}`
-    : `${rejectHtml}<button class="wk-btn wk-btn-sm wk-btn-primary" data-act="check" type="button">打勾</button>${trailHtml}<div class="pd-row-err" data-f="err"></div>`;
+    : `${rejectHtml}<button class="wk-btn wk-btn-sm wk-btn-primary" data-act="check" type="button">打勾</button><button class="wk-btn wk-btn-sm wk-btn-danger-soft" data-act="void" type="button">刪除</button>${trailHtml}<div class="pd-row-err" data-f="err"></div>`;
   return `<tr data-id="${e.id}"${e.is_rejected ? ' class="ap-row-rejected"' : ''}>
     <td class="au-docno">${escapeHtml(e.doc_no || `#${e.id}`)}</td>
     <td>${thumb}</td>
@@ -335,6 +335,19 @@ function wireRows(body, sid) {
           refreshSubtotal(body, sid);
         } else err.textContent = '打勾失敗';
       } catch { err.textContent = '打勾失敗'; }
+    });
+    tr.querySelector('[data-act="void"]')?.addEventListener('click', async () => {
+      if (!confirm('確定刪除此單？此單將作廢、不列入報帳，但保留紀錄可查（操作記錄看得到誰刪的）。')) return;
+      err.textContent = '';
+      try {
+        const { status } = await api.auditVoid(id, sid);
+        if (status === 200) {
+          const trail = tr.nextElementSibling;
+          if (trail && trail.classList.contains('au-trail-tr')) trail.remove();
+          tr.remove();
+          refreshSubtotal(body, sid);
+        } else err.textContent = '刪除失敗';
+      } catch { err.textContent = '刪除失敗'; }
     });
   });
 }

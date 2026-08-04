@@ -3,6 +3,23 @@ from app.extensions import db
 from app.models import AuditLog
 
 
+def log_changes(before, after, cat_names):
+    """比對一筆 edit 的 before/after，回改動內容 [{field, from, to}]（供軌跡/操作記錄顯示 A→B）。
+    分類轉名稱；check 等 before=None → 回空。"""
+    if not isinstance(before, dict) or not isinstance(after, dict):
+        return []
+    out = []
+    if before.get("amount") != after.get("amount"):
+        out.append({"field": "金額", "from": before.get("amount"), "to": after.get("amount")})
+    if before.get("category_id") != after.get("category_id"):
+        out.append({"field": "分類",
+                    "from": cat_names.get(before.get("category_id")),
+                    "to": cat_names.get(after.get("category_id"))})
+    if before.get("note") != after.get("note"):
+        out.append({"field": "備註", "from": before.get("note"), "to": after.get("note")})
+    return out
+
+
 def _amt_cat(expense):
     return {
         "amount": float(expense.amount) if expense.amount is not None else None,
@@ -67,6 +84,16 @@ def record_reject(expense, actor_user_id, reason):
         expense_id=expense.id, actor_user_id=actor_user_id, action="reject",
         before_json={"status": expense.status},
         after_json={"status": "rejected", "reason": reason},
+        ts=datetime.now(timezone.utc),
+    ))
+
+
+def record_void(expense, actor_user_id):
+    """主管作廢不需報帳的單。要在改 status 之前呼叫，before_json 才記得到原狀態。"""
+    db.session.add(AuditLog(
+        expense_id=expense.id, actor_user_id=actor_user_id, action="void",
+        before_json={"status": expense.status},
+        after_json={"status": "voided"},
         ts=datetime.now(timezone.utc),
     ))
 

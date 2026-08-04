@@ -58,6 +58,7 @@ export const api = {
   auditOverdue: (storeId) => req('GET', withStore('/audit/overdue', storeId)),
   auditEdit: (id, patch, storeId) => req('PATCH', withStore(`/audit/${id}`, storeId), patch),
   auditCheck: (id, storeId) => req('POST', withStore(`/audit/${id}/check`, storeId)),
+  auditVoid: (id, storeId) => req('POST', withStore(`/audit/${id}/void`, storeId)),
   auditSummary: (storeId, before) => {
     const p = new URLSearchParams();
     if (storeId != null) p.set('store_id', storeId);

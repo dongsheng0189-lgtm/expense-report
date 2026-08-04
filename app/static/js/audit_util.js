@@ -23,6 +23,7 @@ const ACTION_LABELS = {
   reconcile: '核銷',
   reject: '退回',
   move_period: '挪期',
+  void: '作廢',
 };
 
 export function action_label(action) {
