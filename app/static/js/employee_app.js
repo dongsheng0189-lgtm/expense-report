@@ -6,7 +6,7 @@ import { escapeHtml, isValidPin } from './admin_util.js';
 import { renderShootPane } from './capture.js';
 import { renderConfirmPane } from './pending.js';
 import { renderReviewPane } from './review.js';
-import { mbToast, stopPaneCamera, postJSON } from './mb_util.js';
+import { mbToast, stopPaneCamera, postJSON, wireFontScale } from './mb_util.js';
 export { mbToast, stopPaneCamera };   // 保留對外名稱：capture.js/pending.js 仍 `import { mbToast } from './employee_app.js'`
 
 const root = () => document.getElementById('modal-root');
@@ -29,6 +29,7 @@ export function showEmployeeApp(identity) {
         </div>
         -->
         <div class="mb-appbar-actions">
+          <button class="mb-icon-btn mb-fs-btn" id="mb-fontsize" title="字級大小" aria-label="字級大小">字</button>
           <button class="mb-icon-btn" id="mb-mypw" title="修改密碼" aria-label="修改密碼">🔑</button>
           <button class="mb-icon-btn" id="mb-logout" title="登出" aria-label="登出">⎋</button>
         </div>
@@ -104,6 +105,7 @@ export function showEmployeeApp(identity) {
 
   // 員工只能改自己密碼（不再自助更新人臉——臉由主管/經理在帳號頁重錄）
   wireMyPassword();
+  wireFontScale();
 
   renderPane('shoot'); // 進站預設拍單（pane 已是 active，這裡只補呼叫慣例）
 }

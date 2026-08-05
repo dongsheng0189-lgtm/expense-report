@@ -4,7 +4,7 @@
 // 月報表交叉表重用 renderMonthReport（Task 2）。
 import { escapeHtml, isValidPin } from './admin_util.js';
 import { api } from './admin_api.js';
-import { mbToast, stopPaneCamera, postJSON } from './mb_util.js';
+import { mbToast, stopPaneCamera, postJSON, wireFontScale } from './mb_util.js';
 import { renderAuditPane } from './manager_audit_mobile.js';
 import { renderAccounts } from './admin_accounts.js';
 import { renderDevices } from './admin_devices.js';
@@ -40,6 +40,7 @@ export function showSuperApp(identity) {
         </div>
         <div class="mb-appbar-actions">
           <select class="mb-store-sel" id="ap-store" aria-label="選擇門市（同時決定稽核與月報表）"></select>
+          <button class="mb-icon-btn mb-fs-btn" id="mb-fontsize" title="字級大小" aria-label="字級大小">字</button>
           <button class="mb-icon-btn" id="mb-mypw" title="我的密碼" aria-label="我的密碼">🔑</button>
           <button class="mb-icon-btn" id="mb-logout" title="登出" aria-label="登出">⎋</button>
         </div>
@@ -106,6 +107,7 @@ export function showSuperApp(identity) {
 
   document.querySelectorAll('.mb-toptab').forEach((t) => t.addEventListener('click', () => showTab(t.dataset.tab)));
   document.getElementById('mb-mypw').addEventListener('click', () => showTab('mypw'));
+  wireFontScale();
   document.getElementById('mb-logout').addEventListener('click', async () => {
     stopPaneCamera(panes[state.tab]);
     await postJSON('/auth/logout');

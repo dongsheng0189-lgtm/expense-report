@@ -8,6 +8,14 @@
   <link rel="manifest" href="{{ url_for('static', filename='manifest.json') }}">
   <link rel="apple-touch-icon" href="{{ url_for('static', filename='icons/icon-180.png') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+  <script>
+    // 字級（預設/中/大）跟裝置走，在第一次繪製前就套上，避免先閃一次小字再變大。
+    // 只認 md/lg 兩個值，其餘（含空值、被改壞的值）一律當預設。
+    try {
+      var __fs = localStorage.getItem('mb_font_scale');
+      if (__fs === 'md' || __fs === 'lg') document.documentElement.dataset.fs = __fs;
+    } catch (e) { /* 無痕模式讀不到 localStorage，維持預設字級 */ }
+  </script>
 </head>
 <body>
   {% block body %}{% endblock %}

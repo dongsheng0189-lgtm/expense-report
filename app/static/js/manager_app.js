@@ -2,7 +2,7 @@
 // 取代主管原本與經理共用的桌面側邊欄工作台（admin.js showAdminPanel）。經理仍走 admin.js。
 import { escapeHtml, isValidPin } from './admin_util.js';
 import { api } from './admin_api.js';
-import { mbToast, stopPaneCamera, postJSON } from './mb_util.js';
+import { mbToast, stopPaneCamera, postJSON, wireFontScale } from './mb_util.js';
 import { renderAuditPane, wireActionBar } from './manager_audit_mobile.js'; // Task 2/3 提供
 import { renderLogs } from './admin_logs.js';       // Task 4 接
 import { renderAccounts } from './admin_accounts.js'; // Task 4 接
@@ -28,6 +28,7 @@ export function showManagerApp(identity) {
           <span><span class="mb-name">${escapeHtml(identity.name)}</span><span class="mb-sub">主管</span></span>
         </div>
         <div class="mb-appbar-actions">
+          <button class="mb-icon-btn mb-fs-btn" id="mb-fontsize" title="字級大小" aria-label="字級大小">字</button>
           <button class="mb-icon-btn" id="mb-mypw" title="我的密碼" aria-label="我的密碼">🔑</button>
           <button class="mb-icon-btn" id="mb-logout" title="登出" aria-label="登出">⎋</button>
         </div>
@@ -92,6 +93,7 @@ export function showManagerApp(identity) {
 
   document.querySelectorAll('.mb-toptab').forEach((t) => t.addEventListener('click', () => showTab(t.dataset.tab)));
   document.getElementById('mb-mypw').addEventListener('click', () => showTab('mypw'));
+  wireFontScale();
   document.getElementById('mb-logout').addEventListener('click', async () => {
     stopPaneCamera(panes[state.tab]);
     await postJSON('/auth/logout');

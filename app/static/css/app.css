@@ -841,6 +841,11 @@ tr[data-status="rejected"] .wk-status { background: var(--wk-bad-soft); color: v
 .mb-appbar-actions{ display:flex; gap:6px; }
 .mb-icon-btn{ width:44px; height:44px; border:1px solid var(--wk-line); background:var(--wk-surface-2);
   border-radius:var(--wk-radius-sm); display:inline-flex; align-items:center; justify-content:center; color:var(--wk-muted); }
+/* 「字」icon 本身跟著目前級別長大，等於免開選單的狀態指示。
+   這三行刻意寫死 px、不乘 --mb-fs：否則會二次放大（級別已由 data-fs 決定）。 */
+.mb-fs-btn{ font-weight:700; font-size:15px; }
+html[data-fs="md"] .mb-fs-btn{ font-size:18px; }
+html[data-fs="lg"] .mb-fs-btn{ font-size:21px; }
 .mb-orient{ flex:none; display:flex; background:var(--wk-surface-2); border:1px solid var(--wk-line);
   border-radius:999px; padding:2px; gap:2px; }
 .mb-orient button{ min-height:40px; padding:0 11px; border:none; border-radius:999px; background:none;
