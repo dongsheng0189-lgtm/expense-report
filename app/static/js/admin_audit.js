@@ -2,7 +2,7 @@ import { api } from './admin_api.js';
 import { listCategories } from './expenses_api.js';
 import { escapeHtml } from './admin_util.js';
 import { categoryOptionsHtml, lightLabel, parseAmountInput } from './expenses_util.js';
-import { formatMoney, formatDateTimeTW, renderTrailRows, status_label } from './audit_util.js';
+import { formatMoney, formatDateTimeTW, renderTrailRows, status_label, auditErrMsg } from './audit_util.js';
 import { openImageLightbox } from './lightbox.js';
 import { wkConfirm } from './wk_modal.js';
 
@@ -306,15 +306,15 @@ function wireRows(body, sid) {
       err.textContent = '';
       const categoryId = cat.value === '' ? null : Number(cat.value);
       try {
-        const { status } = await api.auditEdit(id, { category_id: categoryId }, sid);
-        if (status !== 200) err.textContent = '分類儲存失敗';
+        const { status, data } = await api.auditEdit(id, { category_id: categoryId }, sid);
+        if (status !== 200) err.textContent = auditErrMsg(status, data, '分類儲存失敗');
       } catch { err.textContent = '分類儲存失敗'; }
     });
     note.addEventListener('change', async () => {
       err.textContent = '';
       try {
-        const { status } = await api.auditEdit(id, { note: note.value }, sid);
-        if (status !== 200) err.textContent = '備註儲存失敗';
+        const { status, data } = await api.auditEdit(id, { note: note.value }, sid);
+        if (status !== 200) err.textContent = auditErrMsg(status, data, '備註儲存失敗');
       } catch { err.textContent = '備註儲存失敗'; }
     });
     tr.querySelector('[data-act="check"]').addEventListener('click', async () => {
@@ -326,14 +326,17 @@ function wireRows(body, sid) {
         const editRes = await api.auditEdit(
           id, { amount: parsed.value, category_id: categoryId, note: note.value }, sid,
         );
-        if (editRes.status !== 200) { err.textContent = '金額/分類/備註儲存失敗'; return; }
-        const { status } = await api.auditCheck(id, sid);
+        if (editRes.status !== 200) {
+          err.textContent = auditErrMsg(editRes.status, editRes.data, '金額/分類/備註儲存失敗');
+          return;
+        }
+        const { status, data } = await api.auditCheck(id, sid);
         if (status === 200) {
           const trail = tr.nextElementSibling;
           if (trail && trail.classList.contains('au-trail-tr')) trail.remove();
           tr.remove();
           refreshSubtotal(body, sid);
-        } else err.textContent = '打勾失敗';
+        } else err.textContent = auditErrMsg(status, data, '打勾失敗');
       } catch { err.textContent = '打勾失敗'; }
     });
     tr.querySelector('[data-act="void"]')?.addEventListener('click', async () => {

@@ -1,7 +1,7 @@
 from datetime import date, datetime, timedelta, timezone
 from flask import request, jsonify
 from app.extensions import db
-from app.models import AccountingPeriod
+from app.models import AccountingPeriod, Expense
 from app.auth.decorators import role_required
 from app.periods import period_bp
 from app.periods.settings import get_close_day, get_lock_offset_hours, set_setting
@@ -92,8 +92,23 @@ def edit_end_date(pid):
     else:
         # 下一期還沒被建過 → 現在就建，讓 new_end 之後的日子有歸屬
         s, e, label = successor_bounds(p, close_day)
-        db.session.add(AccountingPeriod(
+        nxt = AccountingPeriod(
             label=label, start_date=s, end_date=e,
-            lock_at=lock_at_for(e + timedelta(days=1), offset), status="open"))
+            lock_at=lock_at_for(e + timedelta(days=1), offset), status="open")
+        db.session.add(nxt)
+    db.session.flush()                     # 新建的 nxt 先取得 id
+
+    # 邊界移動後，把兩期之間的單依新邊界重新分派——期別必須跟著 business_date 走。
+    # 不做的話 period_id 會與 business_date 不一致：縮短時，被砍掉那幾天的單仍掛在本期，
+    # 本期一封月就被封月閘擋死（不能改、不能打勾、不能挪期），但畫面顯示的日期看起來
+    # 明明還沒封月，完全無從理解（實際 prod 事故：8/4 送出的單在 8 月期縮到 8/3 後卡死）。
+    # 延長時反向亦然，否則該回本期的單會算到下一期的月報。
+    # business_date 為 NULL（draft/pending_ocr）的單 period_id 恆為 None，不會被選中。
+    Expense.query.filter(Expense.period_id == p.id,
+                         Expense.business_date > new_end
+                         ).update({"period_id": nxt.id}, synchronize_session=False)
+    Expense.query.filter(Expense.period_id == nxt.id,
+                         Expense.business_date <= new_end
+                         ).update({"period_id": p.id}, synchronize_session=False)
     db.session.commit()
     return jsonify(status="ok")

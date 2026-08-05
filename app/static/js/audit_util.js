@@ -55,3 +55,20 @@ export function renderTrailRows(logs) {
     return `<div class="au-trail-row">${escapeHtml(l.actor_name || '—')}・${formatDateTimeTW(l.ts)}・${action_label(l.action)}${suffix}</div>`;
   }).join('');
 }
+
+// 後端明確講原因的 409 要照實顯示。原本一律回退到「金額/分類/備註儲存失敗」，
+// 主管看到會以為是網路或格式問題，實際上是該單所屬期間已封月——改不動也打不了勾，
+// 重試幾次都沒用（打勾鈕會先送 /audit/<id> 存欄位，那步就被封月閘擋掉了）。
+const AUDIT_ERR_MSGS = {
+  period_closed: '此單所屬期間已封月，不能修改或打勾',
+  'not editable': '此單目前狀態不能修改',
+  'not checkable': '此單目前狀態不能打勾',
+};
+
+export function auditErrMsg(status, data, fallback) {
+  if (status === 409) {
+    const msg = AUDIT_ERR_MSGS[data && data.message];
+    if (msg) return msg;
+  }
+  return fallback;
+}

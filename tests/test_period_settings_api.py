@@ -167,6 +167,79 @@ def test_edit_end_date_creates_next_period_when_absent(client, app, base):
         assert nxt.id != jan_id  # 確實是新建的一期，不是原期被誤更新
 
 
+def test_edit_end_date_reassigns_orphaned_expenses(client, app, base):
+    """縮短期間後，落在被砍掉那幾天的單必須跟著改期別到下一期。
+
+    否則那些單的 period_id 仍指著縮短後的本期，business_date 卻已在本期範圍外；
+    本期一封月，那些單就被封月閘擋死（既不能改也不能打勾也不能挪期），但畫面上
+    看起來是「未封月日期的單」，完全無從理解。實際 prod 事故：8/4 早上送出的單
+    在 8 月期被縮到 8/3 並封月後卡死。
+    """
+    from decimal import Decimal
+    from app.models import Expense
+
+    with app.app_context():
+        jan = _make_period("2026-01", date(2026, 1, 1), date(2026, 1, 31))
+        jan_id = jan.id
+        store = Store.query.first()
+        emp = User.query.filter_by(role="employee").first()
+        # 1/20＝仍在縮短後的期內；1/25＝被砍掉的日子
+        keep = Expense(store_id=store.id, created_by=emp.id,
+                       created_at=datetime.now(timezone.utc), business_date=date(2026, 1, 20),
+                       status="submitted", amount=Decimal("100"), amount_parse_ok=True,
+                       period_id=jan_id)
+        orphan = Expense(store_id=store.id, created_by=emp.id,
+                         created_at=datetime.now(timezone.utc), business_date=date(2026, 1, 25),
+                         status="submitted", amount=Decimal("200"), amount_parse_ok=True,
+                         period_id=jan_id)
+        db.session.add_all([keep, orphan])
+        db.session.commit()
+        keep_id, orphan_id = keep.id, orphan.id
+
+    login_as(client, app, "accountant")
+    r = client.patch(f"/periods/{jan_id}/end-date", json={"end_date": "2026-01-24"})
+    assert r.status_code == 200
+
+    with app.app_context():
+        nxt = get_or_create_period(date(2026, 1, 25))
+        assert db.session.get(Expense, keep_id).period_id == jan_id      # 仍在期內，不動
+        assert db.session.get(Expense, orphan_id).period_id == nxt.id    # 被砍掉的日子→下一期
+
+
+def test_edit_end_date_extend_pulls_back_expenses(client, app, base):
+    """延長期間：原本掛在下一期、但 business_date 已落回本期範圍的單要拉回本期，
+    否則會被算進下一期的月報。與縮短方向是同一個對稱問題。"""
+    from decimal import Decimal
+    from app.models import Expense
+
+    with app.app_context():
+        jan = _make_period("2026-01", date(2026, 1, 1), date(2026, 1, 31))
+        feb = _make_period("2026-02", date(2026, 2, 1), date(2026, 2, 28))
+        jan_id, feb_id = jan.id, feb.id
+        store = Store.query.first()
+        emp = User.query.filter_by(role="employee").first()
+        # 2/3＝延長後落回 jan；2/10＝仍屬 feb
+        pulled = Expense(store_id=store.id, created_by=emp.id,
+                         created_at=datetime.now(timezone.utc), business_date=date(2026, 2, 3),
+                         status="submitted", amount=Decimal("100"), amount_parse_ok=True,
+                         period_id=feb_id)
+        stays = Expense(store_id=store.id, created_by=emp.id,
+                        created_at=datetime.now(timezone.utc), business_date=date(2026, 2, 10),
+                        status="submitted", amount=Decimal("200"), amount_parse_ok=True,
+                        period_id=feb_id)
+        db.session.add_all([pulled, stays])
+        db.session.commit()
+        pulled_id, stays_id = pulled.id, stays.id
+
+    login_as(client, app, "accountant")
+    r = client.patch(f"/periods/{jan_id}/end-date", json={"end_date": "2026-02-05"})
+    assert r.status_code == 200
+
+    with app.app_context():
+        assert db.session.get(Expense, pulled_id).period_id == jan_id   # 落回本期
+        assert db.session.get(Expense, stays_id).period_id == feb_id    # 不動
+
+
 def test_edit_end_date_404_when_missing(client, app, base):
     login_as(client, app, "accountant")
     r = client.patch("/periods/999999/end-date", json={"end_date": "2026-01-24"})
