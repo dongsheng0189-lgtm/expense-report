@@ -117,8 +117,13 @@ def edit(eid):
         return err
     if e.status not in ("submitted", "rejected"):
         return jsonify(status="error", message="not editable"), 409
-    from app.periods.service import is_period_closed
-    if is_period_closed(e.period_id, datetime.now(timezone.utc)):
+    from app.periods.service import is_period_closed, autoclose_expense_period
+    now = datetime.now(timezone.utc)
+    # 碰到就順手封月：過了鎖定時刻但還沒被翻的期，就地封月並把這張未定案的單挪到下一期，
+    # 主管才不會卡在「等會計開頁面」的空窗期（前端打勾會先送這個 PATCH，擋在這裡會顯示
+    # 「金額/分類/備註儲存失敗」，使用者完全看不懂）。
+    autoclose_expense_period(e, now)
+    if is_period_closed(e.period_id, now):
         return jsonify(status="error", message="period_closed"), 409
     data = request.get_json(silent=True) or {}
     before = snapshot(e)
@@ -145,7 +150,7 @@ def edit(eid):
 @audit_bp.post("/<int:eid>/check")
 @role_required("manager", "super_admin")
 def check(eid):
-    from app.periods.service import is_period_closed
+    from app.periods.service import is_period_closed, autoclose_expense_period
     store_id, err = _scope_store_id()
     if err:
         return err
@@ -159,7 +164,9 @@ def check(eid):
     checkable = e.status == "submitted" or (e.status == "rejected" and e.audited_at is not None)
     if not checkable:
         return jsonify(status="error", message="not checkable"), 409
-    if is_period_closed(e.period_id, datetime.now(timezone.utc)):
+    now = datetime.now(timezone.utc)
+    autoclose_expense_period(e, now)   # 見 edit()：主管端也要能觸發自動封月+挪期
+    if is_period_closed(e.period_id, now):
         return jsonify(status="error", message="period_closed"), 409
     # 這裡讀 e.status 一定要在改成 "audited" 之前：判斷「這是被會計退回後的重送」。
     # 首次從 submitted 打勾不算重送，不設 resubmitted_at（Addendum 10.1）。
@@ -179,7 +186,7 @@ def check(eid):
 def void(eid):
     """主管把不需報帳的單作廢：軟刪(status=voided)——從待稽核/彙整/報表消失但保留可查，
     留 AuditLog(action=void) 軌跡(操作記錄頁看得到誰/何時作廢了哪張)。只限待稽核(未打勾)。"""
-    from app.periods.service import is_period_closed
+    from app.periods.service import is_period_closed, autoclose_expense_period
     store_id, err = _scope_store_id()
     if err:
         return err
@@ -188,7 +195,9 @@ def void(eid):
         return err
     if e.status not in ("submitted", "rejected"):
         return jsonify(status="error", message="not voidable"), 409
-    if is_period_closed(e.period_id, datetime.now(timezone.utc)):
+    now = datetime.now(timezone.utc)
+    autoclose_expense_period(e, now)   # 見 edit()：主管端也要能觸發自動封月+挪期
+    if is_period_closed(e.period_id, now):
         return jsonify(status="error", message="period_closed"), 409
     record_void(e, current_user().id)   # 改 status 前記，before 才是原狀態
     e.status = "voided"

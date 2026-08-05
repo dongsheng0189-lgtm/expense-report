@@ -314,15 +314,39 @@ def test_is_period_closed_true_when_lock_at_passed_but_status_still_open(app, st
         assert is_period_closed(p.id, datetime.now(timezone.utc)) is True
 
 
-def test_audit_check_blocked_when_lock_at_passed_but_status_open(client, app, stale_open_period):
+def test_audit_check_autocloses_stale_period_then_succeeds(client, app, stale_open_period):
+    """主管打勾時若該期已過鎖定時刻但還沒被翻 → 就地自動封月、把未定案的單挪到下一期，
+    然後照常打勾成功。
+
+    未打勾的單本來就不屬於這期（封月時一律挪走），不該因為「還沒有人打開會計頁去
+    觸發 maybe_autoclose」就卡住主管。月結是被動翻轉的，而原本的觸發點只有會計/經理
+    的頁面；主管通常是早上第一個開 app 的人，撞到就無法自救。
+    """
     login_as(client, app, "manager")
+    old_pid = stale_open_period["period_id"]
     r = client.post(f"/audit/{stale_open_period['submitted_id']}/check")
-    assert r.status_code == 409
-    assert r.get_json()["message"] == "period_closed"
+    assert r.status_code == 200
     with app.app_context():
         e = db.session.get(Expense, stale_open_period["submitted_id"])
-        assert e.status == "submitted"
-        assert e.audited_by is None
+        assert e.status == "audited"
+        assert e.audited_by is not None
+        assert e.period_id != old_pid                    # 已挪到下一期
+        assert db.session.get(AccountingPeriod, old_pid).status == "closed"   # 該期就地封月
+        assert db.session.get(AccountingPeriod, e.period_id).status == "open"
+
+
+def test_audit_edit_autocloses_stale_period_then_succeeds(client, app, stale_open_period):
+    """打勾鈕在前端會先送 PATCH /audit/<id> 存金額/分類/備註，那一步也必須能自動封月，
+    否則使用者在 edit 就被擋、根本走不到 check（實際 prod 症狀是「金額/分類/備註儲存失敗」）。"""
+    login_as(client, app, "manager")
+    old_pid = stale_open_period["period_id"]
+    r = client.patch(f"/audit/{stale_open_period['submitted_id']}", json={"amount": 88})
+    assert r.status_code == 200
+    with app.app_context():
+        e = db.session.get(Expense, stale_open_period["submitted_id"])
+        assert float(e.amount) == 88.0
+        assert e.period_id != old_pid
+        assert db.session.get(AccountingPeriod, old_pid).status == "closed"
 
 
 def test_expenses_submit_blocked_when_lock_at_passed_but_status_open(client, app, stale_open_period):

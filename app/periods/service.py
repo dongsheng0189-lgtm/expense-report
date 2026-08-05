@@ -172,6 +172,27 @@ def maybe_autoclose(period, now_utc):
     return _do_close(period, now_utc)
 
 
+def autoclose_expense_period(expense, now_utc):
+    """碰到單就順手檢查它所屬的期該不該自動封月；封了的話這張單會被挪到下一期。
+
+    月結是被動翻轉的（沒有排程，有人碰到該期才 flip DB），而原本的觸發點只有會計/經理
+    的頁面（/reports/monthly、/reconcile/pending）。主管通常是早上第一個開 app 的人，
+    卻沒有任何主管端路徑會觸發挪期 → 過了鎖定時刻但還沒人碰過那期時，主管打勾會撞到
+    period_closed 而且無法自救，只能等會計開頁面。未打勾的單本來就不屬於這期（封月時
+    一律挪走），不該卡在這個空窗期。
+
+    回傳是否真的封了月。不自行 commit，交由呼叫端。"""
+    if expense is None or expense.period_id is None:
+        return False
+    p = db.session.get(AccountingPeriod, expense.period_id)
+    if p is None or not maybe_autoclose(p, now_utc):
+        return False
+    # _do_close 的挪期是 bulk update（synchronize_session=False），session 裡的 expense
+    # 還是舊的 period_id，要重讀才看得到挪過去的新期。
+    db.session.refresh(expense)
+    return True
+
+
 def close_period_now(period, now_utc, closed_by):
     """會計提前封月：限期間已結束（寬限期 closing）才可封。封月時未定案的單（除
     reconciled/voided 外，含 submitted）挪到下一期，與自動封月一致。
