@@ -87,14 +87,20 @@ def test_manual_close_also_moves_submitted(app):
         assert jan.closed_by == uid
 
 
-def test_close_does_not_move_when_next_period_already_closed(app):
-    """守衛：下一期本身已封月時不挪，避免把單推進另一個封死的期。"""
+def test_close_rolls_forward_when_next_period_already_closed(app):
+    """下一期本身也已封月時，往後找第一個未封月的期，不把單留在剛封的期。
+
+    月結是被動翻轉的（有人碰到才 flip DB），所以「後面的期比前面的期先被封」是
+    真的會發生的操作順序——例如會計在月報表月份下拉先點了較後面的月份。舊行為在
+    這種情況下選擇不搬，那批單就卡死在剛封的期（不能改/不能打勾/不能挪期）。
+    """
     sid, uid = _seed_store_user(app)
     with app.app_context():
         jan = get_or_create_period(date(2026, 1, 15))
         feb = get_or_create_period(date(2026, 2, 15))
         feb.status = "closed"
         db.session.commit()
+        jan_id, feb_id = jan.id, feb.id
         submitted = _mk_expense(sid, uid, date(2026, 1, 21), "submitted", jan.id)
         db.session.commit()
 
@@ -103,7 +109,10 @@ def test_close_does_not_move_when_next_period_already_closed(app):
         db.session.commit()
 
         db.session.refresh(submitted)
-        assert submitted.period_id == jan.id           # 下一期已封，留原期
+        assert submitted.period_id not in (jan_id, feb_id)   # 跳過已封的 feb
+        mar = db.session.get(AccountingPeriod, submitted.period_id)
+        assert mar.label == "2026-03"
+        assert mar.status == "open"
 
 
 def test_autoclose_idempotent_and_time_gated(app):

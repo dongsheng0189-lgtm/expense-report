@@ -130,10 +130,6 @@ def is_period_closed(period_id, now_utc):
     return effective_status(p, now_utc) == "closed"
 
 
-def _next_period_of(period):
-    return get_or_create_period(period.end_date + timedelta(days=1))
-
-
 def _do_close(period, now_utc, closed_by=None):
     """封月核心：條件更新設 closed（+ closed_by）並把**未定案**的單挪到下一期——
     除了 reconciled（已核銷，本期正式入帳）與 voided（已作廢）之外一律挪走，含主管
@@ -151,8 +147,13 @@ def _do_close(period, now_utc, closed_by=None):
     if not updated:
         return False
 
-    nxt = _next_period_of(period)
-    if nxt.status != "closed":
+    # 下一期本身也已封月時往後找第一個未封月的期（roll-forward），與結班
+    # settlement_period_for 同一套規則——月結是被動翻轉的（有人碰到該期才 flip DB），
+    # 「後面的期比前面的期先被封」是真的會發生的操作順序（例如會計在月報表月份下拉
+    # 先點了較後面的月份）。若在那種情況下放棄搬移，這批單就卡死在剛封的期：不能改、
+    # 不能打勾、也不能挪期，畫面上卻看不出原因。
+    nxt = settlement_period_for(period.end_date + timedelta(days=1), now_utc)
+    if nxt is not None and effective_status(nxt, now_utc) != "closed":
         (Expense.query
          .filter(Expense.period_id == period.id,
                  Expense.status.notin_(("reconciled", "voided")))
