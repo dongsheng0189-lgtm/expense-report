@@ -718,7 +718,7 @@ export async function showReconcilePanel(identity) {
         }
         const ok = await wkConfirm({
           title: '提前封月',
-          desc: `這期還有 ${n} 筆沒打勾，封月後這些單不進帳，確定要封嗎？${listTxt}`,
+          desc: `這期還有 ${n} 筆沒打勾，封月後會自動滾到下一期繼續處理，確定要封嗎？${listTxt}`,
           okLabel: '確定封月',
           danger: true,
         });
