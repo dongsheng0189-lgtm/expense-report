@@ -831,8 +831,13 @@ tr[data-status="rejected"] .wk-status { background: var(--wk-bad-soft); color: v
 .mb-store-badge{ flex:none; display:inline-flex; align-items:center; justify-content:center;
   width:32px; height:32px; border-radius:9px; background:var(--wk-accent-soft); color:var(--wk-accent-ink);
   font-weight:700; font-size:calc(13px * var(--mb-fs)); letter-spacing:.05em; }
-.mb-who .mb-name{ font-weight:600; font-size:calc(15px * var(--mb-fs)); }
-.mb-who .mb-sub{ font-size:calc(11px * var(--mb-fs)); color:var(--wk-faint); display:block; margin-top:1px; }
+/* 字級放大到 1.35 時長姓名會把右側 icon 擠出頂列——外層 span 要能收縮（min-width:0），
+   文字超出就截斷。.mb-who 本身已有 min-width:0，但中間那層 <span> 沒有。 */
+.mb-who > span{ min-width:0; }
+.mb-who .mb-name{ font-weight:600; font-size:calc(15px * var(--mb-fs));
+  display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.mb-who .mb-sub{ font-size:calc(11px * var(--mb-fs)); color:var(--wk-faint); display:block; margin-top:1px;
+  overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .mb-appbar-actions{ display:flex; gap:6px; }
 .mb-icon-btn{ width:44px; height:44px; border:1px solid var(--wk-line); background:var(--wk-surface-2);
   border-radius:var(--wk-radius-sm); display:inline-flex; align-items:center; justify-content:center; color:var(--wk-muted); }
@@ -976,8 +981,10 @@ tr[data-status="rejected"] .wk-status { background: var(--wk-bad-soft); color: v
 
 .mb-field{ display:flex; flex-direction:column; gap:4px; }
 .mb-field label{ font-size:calc(11px * var(--mb-fs)); color:var(--wk-faint); letter-spacing:.08em; }
+/* iOS Safari 對 font-size < 16px 的 input 會在聚焦時自動放大整頁（且不會縮回），
+   員工端原本是 14.5px 會觸發；稽核端 .mb-au-field 早就是 16px 所以沒這問題。 */
 .mb-field input, .mb-field select{ min-height:44px; border:1px solid var(--wk-line);
-  border-radius:var(--wk-radius-sm); background:var(--wk-surface-2); padding:0 11px; font-size:calc(14.5px * var(--mb-fs));
+  border-radius:var(--wk-radius-sm); background:var(--wk-surface-2); padding:0 11px; font-size:calc(16px * var(--mb-fs));
   width:100%; color:var(--wk-ink); }
 .mb-field input::placeholder{ color:var(--wk-faint); }
 .mb-field input:focus, .mb-field select:focus{ outline:2px solid var(--wk-accent); outline-offset:0;
