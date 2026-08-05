@@ -1,9 +1,11 @@
 from datetime import date, datetime, timezone, timedelta
 from decimal import Decimal
 
+from app.expenses.logic import TW_TZ
 from app.extensions import db
 from app.models import Expense, AccountingPeriod, Store, User
-from app.periods.service import get_or_create_period, maybe_autoclose
+from app.periods.service import (get_or_create_period, maybe_autoclose,
+                                 close_period_now, effective_status)
 
 
 def _seed_store_user(app):
@@ -28,7 +30,8 @@ def _mk_expense(store_id, created_by, bd, status, period_id, amount=100):
     return e
 
 
-def test_autoclose_moves_checked_leaves_submitted(app):
+def test_autoclose_moves_unsettled_leaves_settled(app):
+    """封月：除已核銷/已作廢外一律挪到下一期（含主管未打勾的 submitted）。"""
     sid, uid = _seed_store_user(app)
     with app.app_context():
         jan = get_or_create_period(date(2026, 1, 15))
@@ -36,6 +39,8 @@ def test_autoclose_moves_checked_leaves_submitted(app):
         audited = _mk_expense(sid, uid, date(2026, 1, 20), "audited", jan.id)
         rejected = _mk_expense(sid, uid, date(2026, 1, 22), "rejected", jan.id)
         submitted = _mk_expense(sid, uid, date(2026, 1, 21), "submitted", jan.id)
+        reconciled = _mk_expense(sid, uid, date(2026, 1, 23), "reconciled", jan.id)
+        voided = _mk_expense(sid, uid, date(2026, 1, 24), "voided", jan.id)
         db.session.commit()
 
         now = jan.lock_at + timedelta(hours=1)
@@ -44,16 +49,61 @@ def test_autoclose_moves_checked_leaves_submitted(app):
 
         assert closed is True
         assert jan.status == "closed"
-        db.session.refresh(audited)
-        db.session.refresh(rejected)
-        db.session.refresh(submitted)
-        assert audited.period_id != jan.id            # 挪到下一期
+        for e in (audited, rejected, submitted, reconciled, voided):
+            db.session.refresh(e)
+        assert audited.period_id != jan.id             # 挪到下一期
         assert rejected.period_id != jan.id            # 挪到下一期
-        assert audited.period_id == rejected.period_id
-        assert submitted.period_id == jan.id           # 留原期
-        nxt = db.session.get(AccountingPeriod, audited.period_id)
+        assert submitted.period_id != jan.id           # 未打勾也跟著滾（本次變更）
+        assert audited.period_id == rejected.period_id == submitted.period_id
+        assert reconciled.period_id == jan.id          # 已核銷＝已定案，留原期
+        assert voided.period_id == jan.id              # 已作廢，留原期
+        nxt = db.session.get(AccountingPeriod, submitted.period_id)
         assert nxt.start_date == date(2026, 2, 1)
         assert nxt.status == "open"
+        # 只改期別，單據事實不動
+        assert submitted.business_date == date(2026, 1, 21)
+
+
+def test_manual_close_also_moves_submitted(app):
+    """會計提前手動封月走同一條 _do_close，未打勾的單一樣要挪。"""
+    sid, uid = _seed_store_user(app)
+    with app.app_context():
+        jan = get_or_create_period(date(2026, 1, 15))
+        db.session.commit()
+        submitted = _mk_expense(sid, uid, date(2026, 1, 21), "submitted", jan.id)
+        reconciled = _mk_expense(sid, uid, date(2026, 1, 23), "reconciled", jan.id)
+        db.session.commit()
+
+        # 期間已結束但還沒到 lock_at＝寬限期(closing)，才可提前手動封
+        now = datetime(2026, 2, 1, 6, 0, tzinfo=TW_TZ).astimezone(timezone.utc)
+        assert effective_status(jan, now) == "closing"
+        assert close_period_now(jan, now, closed_by=uid) is True
+        db.session.commit()
+
+        db.session.refresh(submitted)
+        db.session.refresh(reconciled)
+        assert submitted.period_id != jan.id
+        assert reconciled.period_id == jan.id
+        assert jan.closed_by == uid
+
+
+def test_close_does_not_move_when_next_period_already_closed(app):
+    """守衛：下一期本身已封月時不挪，避免把單推進另一個封死的期。"""
+    sid, uid = _seed_store_user(app)
+    with app.app_context():
+        jan = get_or_create_period(date(2026, 1, 15))
+        feb = get_or_create_period(date(2026, 2, 15))
+        feb.status = "closed"
+        db.session.commit()
+        submitted = _mk_expense(sid, uid, date(2026, 1, 21), "submitted", jan.id)
+        db.session.commit()
+
+        now = jan.lock_at + timedelta(hours=1)
+        assert maybe_autoclose(jan, now) is True
+        db.session.commit()
+
+        db.session.refresh(submitted)
+        assert submitted.period_id == jan.id           # 下一期已封，留原期
 
 
 def test_autoclose_idempotent_and_time_gated(app):

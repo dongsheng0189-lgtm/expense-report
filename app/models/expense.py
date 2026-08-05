@@ -4,7 +4,7 @@ from app.extensions import db
 class Expense(db.Model):
     __tablename__ = "expenses"
 
-    STATUSES = ("pending_ocr", "draft", "submitted", "audited", "reconciled", "rejected")
+    STATUSES = ("pending_ocr", "draft", "submitted", "audited", "reconciled", "rejected", "voided")
 
     # 「主管已打勾／已認列」的狀態集合。本 branch 前，audited 是終態，等於這個語意；
     # 本 branch 把 audited 變成過渡態（會計會把它推進 reconciled，或退回 rejected），

@@ -37,8 +37,9 @@ def build_cross_table(expenses, cats, stores, now_utc, period):
       回大類。
     - 金額一律有號加總（不 abs()/不 max(0,x)）；amount 為 None 的單直接略過。
     - period 目前只用來取 period.status 傳給 _bucket（該參數未被使用，是 brief
-      verbatim 保留的介面），是否 pending 恆 0 是「audited/rejected 單在封月時已被
-      _do_close 挪到下一期」這個既有不變量的自然結果，不需要在這裡另外特判。
+      verbatim 保留的介面），是否 pending 恆 0 是「未定案的單（audited/rejected/
+      submitted）在封月時已被 _do_close 挪到下一期」這個既有不變量的自然結果，不需要
+      在這裡另外特判。
     """
     store_order = [s["id"] for s in stores]
     store_totals = {sid: _empty_cell() for sid in store_order}

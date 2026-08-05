@@ -87,7 +87,8 @@ def test_close_preview_nonexistent_404(client, app, grace_period):
     assert r.status_code == 404
 
 
-def test_manual_close_moves_audited_leaves_submitted(client, app, grace_period):
+def test_manual_close_moves_unsettled_including_submitted(client, app, grace_period):
+    """會計提前封月端點：未定案的單（audited + 主管未打勾的 submitted）全挪到下一期。"""
     login_as(client, app, "accountant")
     r = client.post(f"/reconcile/period/{grace_period['period_id']}/close")
     assert r.status_code == 200
@@ -100,9 +101,10 @@ def test_manual_close_moves_audited_leaves_submitted(client, app, grace_period):
         sub1 = db.session.get(Expense, grace_period["sub1_id"])
         sub2 = db.session.get(Expense, grace_period["sub2_id"])
         audited = db.session.get(Expense, grace_period["audited_id"])
-        assert sub1.period_id == p.id             # submitted 留原期
-        assert sub2.period_id == p.id
+        assert sub1.period_id != p.id              # 未打勾也跟著滾（本次變更）
+        assert sub2.period_id != p.id
         assert audited.period_id != p.id           # audited 挪到下一期
+        assert sub1.period_id == sub2.period_id == audited.period_id
 
         acct = User.query.filter_by(role="accountant").first()
         assert p.closed_by == acct.id
