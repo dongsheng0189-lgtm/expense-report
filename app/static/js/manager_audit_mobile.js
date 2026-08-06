@@ -5,7 +5,7 @@ import { api } from './admin_api.js';
 import { listCategories } from './expenses_api.js';
 import { escapeHtml } from './admin_util.js';
 import { categoryOptionsHtml, lightLabel, parseAmountInput } from './expenses_util.js';
-import { formatMoney, formatDateTimeTW, status_label, renderTrailRows, auditErrMsg } from './audit_util.js';
+import { formatMoney, formatDateTimeTW, status_label, renderTrailRows, auditErrMsg, showResubmitTag } from './audit_util.js';
 import { openImageLightbox } from './lightbox.js';
 import { wkConfirm } from './wk_modal.js';
 
@@ -48,6 +48,7 @@ function roCardHtml(e) {
         <div class="mb-ro-tags"><span class="chip chip-line">${escapeHtml(e.category_name || '未分類')}</span>
           <span class="chip ${CHIP[e.status] || 'chip-line'}">${escapeHtml(status_label(e.status))}</span></div>
         ${e.note ? `<div class="mb-ro-note">備註：${escapeHtml(e.note)}</div>` : ''}
+        ${showResubmitTag(e) ? `<div class="mb-ro-resubmit"><span class="resubmit-tag">🔄 已重新確認 ${escapeHtml(formatDateTimeTW(e.resubmitted_at))}</span></div>` : ''}
         <div class="mb-ro-audit">稽核：${escapeHtml(e.audited_by_name || '—')}</div>
       </div></div></article>`;
 }

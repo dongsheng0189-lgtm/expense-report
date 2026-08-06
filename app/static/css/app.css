@@ -1154,6 +1154,7 @@ html[data-fs="lg"] .mb-fs-btn{ font-size:21px; }
 .mb-ro-tags{ display:flex; gap:6px; flex-wrap:wrap; align-items:center; margin-top:5px; }
 .mb-ro-note{ font-size:calc(13px * var(--mb-fs)); color:var(--wk-muted); }
 .mb-ro-audit{ font-size:calc(12.5px * var(--mb-fs)); color:var(--wk-faint); }
+.mb-ro-resubmit{ margin:2px 0; }
 
 .mb-shift-head{ display:flex; justify-content:space-between; align-items:baseline; gap:8px;
   padding:2px 4px 8px; margin-top:8px; flex-wrap:wrap; }
