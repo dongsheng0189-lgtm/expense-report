@@ -2,7 +2,7 @@ import { api } from './admin_api.js';
 import { listCategories } from './expenses_api.js';
 import { escapeHtml } from './admin_util.js';
 import { categoryOptionsHtml, lightLabel, parseAmountInput } from './expenses_util.js';
-import { formatMoney, formatDateTimeTW, renderTrailRows, status_label, auditErrMsg } from './audit_util.js';
+import { formatMoney, formatDateTimeTW, renderTrailRows, status_label, auditErrMsg, showResubmitTag } from './audit_util.js';
 import { openImageLightbox } from './lightbox.js';
 import { wkConfirm } from './wk_modal.js';
 
@@ -111,6 +111,12 @@ function lastModTag(e, field) {
   return `<div class="au-lastmod">改：${escapeHtml(e.last_modified_by_name || '')}（${formatDateTimeTW(e.last_modified_at)}）</div>`;
 }
 
+// 🔄 標記另起一行掛在狀態欄下方（不佔表格寬度，比照 lastModTag 的做法）。
+function resubmitTag(e) {
+  if (!showResubmitTag(e)) return '';
+  return `<div class="resubmit-tag">🔄 已重新確認 ${escapeHtml(formatDateTimeTW(e.resubmitted_at))}</div>`;
+}
+
 function summaryRowHtml(e) {
   return `
     <tr data-eid="${e.id}">
@@ -123,7 +129,7 @@ function summaryRowHtml(e) {
       <td>${e.amount ?? ''}${e.is_modified_by_manager ? ' <span class="au-mod">主管改</span>' : ''}${lastModTag(e, 'amount')}</td>
       <td>${e.note ? escapeHtml(e.note) : ''}</td>
       <td>${lightLabel(e.light)}</td>
-      <td>${escapeHtml(status_label(e.status))}</td>
+      <td>${escapeHtml(status_label(e.status))}${resubmitTag(e)}</td>
       <td>${escapeHtml(e.audited_by_name || '—')}</td>
       <td>${e.has_audit_log ? `<button class="au-trail-btn" data-trail="${e.id}" type="button">歷程</button>` : ''}</td>
     </tr>`;

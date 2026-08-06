@@ -72,3 +72,11 @@ export function auditErrMsg(status, data, fallback) {
   }
   return fallback;
 }
+
+// 主管總表的「🔄 已重新確認」標記顯示條件：被會計退回過又被主管重新打勾（resubmitted_at 有值）。
+// 目前又是 rejected 就不顯示——那代表它又被退回了，總表另有退回標示，再說「已重新確認」會誤導。
+// 核銷後仍顯示：主管回顧那一班時，「這張曾被退回並處理好」仍是有效事實。
+// （會計端另有一套 gate 在 status==='audited'，見 reconcile.js showResubmitBadge，兩者刻意不同。）
+export function showResubmitTag(item) {
+  return !!(item && item.resubmitted_at) && item.status !== 'rejected';
+}

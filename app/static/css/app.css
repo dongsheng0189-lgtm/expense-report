@@ -280,6 +280,14 @@ tr.au-open-row td { font-weight: 600; }
   font-size: calc(.78rem * var(--mb-fs)); font-weight: 700; white-space: nowrap;
 }
 
+/* 主管/經理總表的重送標記。沿用會計端 .rc-resubmit 的藍紫視覺語言（一眼可辨識），
+   但改成 block 另起一行——桌面表格欄位窄，inline 會把狀態欄撐開。 */
+.resubmit-tag {
+  display: inline-block; margin-top: 3px; padding: 1px 6px; border-radius: 9px;
+  background: #ede7f6; color: #4527a0; border: 1px solid #7e57c2;
+  font-size: calc(.7rem * var(--mb-fs)); font-weight: 700; white-space: nowrap;
+}
+
 /* ---- 月報表交叉表（會計/經理共用，Task 14）---- */
 .mr-toggle {
   background: none; border: none; cursor: pointer; font-size: calc(12px * var(--mb-fs));
