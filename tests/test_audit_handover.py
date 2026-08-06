@@ -64,6 +64,46 @@ def test_empty_handover_ok(app):
         assert db.session.get(Expense, sub).handover_id is None
 
 
+def test_recheck_after_reject_rejoins_a_later_handover(app):
+    """已歸班的單被會計退回、主管重新打勾後，必須能被「之後的結班」重新收編到新班。
+
+    2026-08-06 實機發現：check() 不清 handover_id，單永遠掛著舊那次結班，而 handover()
+    只掃 handover_id IS NULL → 這種單再也不會被任何一次結班收編，主管總表永遠顯示在舊班那格
+    （且沒有任何畫面提示它掉隊）。語意上「主管重新簽核＝重新歸班」，故 check 要清歸班。
+    """
+    mgr_id, sid, a1, a2, sub = _seed(app)
+    c = _client(app, mgr_id)
+    r1 = c.post("/audit/handover", json={"type": "day"}).get_json()
+    assert r1["count"] == 2
+    with app.app_context():
+        h1 = Handover.query.one().id
+        e = db.session.get(Expense, a1)
+        assert e.handover_id == h1
+        # 模擬會計退回：只改 status/退回原因，不動 handover_id（＝ /reconcile/<id>/reject 的行為）
+        e.status = "rejected"; e.reject_reason = "金額不符"
+        db.session.commit()
+
+    assert c.post(f"/audit/{a1}/check").status_code == 200
+    with app.app_context():
+        e = db.session.get(Expense, a1)
+        assert e.status == "audited"
+        assert e.handover_id is None, "重新打勾後應回到未歸班，才能被下一次結班收編"
+
+    r2 = c.post("/audit/handover", json={"type": "day"}).get_json()
+    assert r2["count"] == 1, "這次結班應收編那張重新打勾的單"
+    with app.app_context():
+        h2 = r2["handover_id"]
+        assert db.session.get(Expense, a1).handover_id == h2   # 移到新班
+        assert db.session.get(Expense, a2).handover_id == h1    # 沒被碰的單留在舊班
+
+    # 使用者真正的驗收點：它要出現在「按下結班當下那一班」的格子＝結班台灣日期 −1 天
+    # （今天 8/6 按結班 → 算在 8/5 那格），而不是留在被退回前那次結班的格子裡。
+    label = (datetime.now(_TW).date() - timedelta(days=1)).isoformat()
+    body = c.get(f"/audit/by-date?date={label}").get_json()
+    ids = [it["id"] for s in body["shifts"] for it in s["items"]]
+    assert a1 in ids, f"重新打勾的單應出現在 {label} 那格（本次結班的班別）"
+
+
 def test_undo_reopens_last(app):
     mgr_id, sid, a1, a2, sub = _seed(app)
     c = _client(app, mgr_id)
