@@ -116,6 +116,9 @@ export function applyAmountEdit(groups, id, newAmount) {
 // Addendum 10.1：重送標記徽章的顯示條件——只在「主管已重新打勾（audited）且
 // 這次是被會計退回後重送的（resubmitted_at 有值）」時顯示。gate 在 status === 'audited'，
 // 核銷後 status 變 reconciled 徽章自然消失，不必清空 resubmitted_at 欄位。
+// ⚠️ 主管端另有一套 gate（audit_util.js 的 showResubmitTag，核銷後仍顯示）——會計看的是
+// 「還沒處理完」的工作訊號、核銷即消失；主管看的是「這張曾被退回又處理好」的歷史事實、
+// 對已結的班永遠成立。兩者刻意不同，勿統一（兩邊各有測試鎖住相反的 reconciled 預期）。
 export function showResubmitBadge(item) {
   return item.status === 'audited' && !!item.resubmitted_at;
 }
