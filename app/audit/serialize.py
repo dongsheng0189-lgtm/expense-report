@@ -15,6 +15,9 @@ def serialize_audit_item(e, storage, actor_name_by_id, cat_name_by_id, log_expen
     d["audited_by"] = e.audited_by
     d["audited_by_name"] = actor_name_by_id.get(e.audited_by)
     d["audited_at"] = iso_utc(e.audited_at)
+    # 被會計退回後主管重新確認的時間（首次從 submitted 打勾不設，見 audit/routes.py check()）。
+    # 總表靠它顯示 🔄 已重新確認 標記；會計端 reconcile/serialize.py 早就有同名欄位。
+    d["resubmitted_at"] = iso_utc(e.resubmitted_at)
     d["is_modified_by_manager"] = e.is_modified_by_manager
     d["business_date"] = e.business_date.isoformat() if e.business_date else None
     d["category_name"] = cat_name_by_id.get(e.category_id)

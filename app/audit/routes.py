@@ -176,11 +176,9 @@ def check(eid):
     e.reject_reason = None          # 重送後清掉退回原因
     e.audited_by = current_user().id
     e.audited_at = datetime.now(timezone.utc)
-    # 主管重新簽核＝重新歸班：清掉舊的歸班，讓下一次結班重新收編它（新班、新帳務日、新期別）。
-    # 沒清的話會卡死——handover() 只掃 handover_id IS NULL，這張單會永遠掛在「被退回之前」
-    # 那次結班上，之後任何結班都收編不到，主管總表也永遠顯示在舊班那格（且無畫面提示它掉隊）。
-    # 對首次從 submitted 打勾的單，handover_id 本來就是 NULL，這行是 no-op。
-    e.handover_id = None
+    # 不動 handover_id：班別＝當初交接的歷史事實，那一班主管已交接核對過，
+    # 被退回後重新確認也不該把單抽走或追加進別班（2026-08-06 使用者裁決）。
+    # 主管要辨識「這張被退回過又處理好了」，靠的是 resubmitted_at → 總表的 🔄 標記。
     record_check(e, current_user().id)
     db.session.commit()
     return jsonify(status="ok")

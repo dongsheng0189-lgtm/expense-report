@@ -64,12 +64,12 @@ def test_empty_handover_ok(app):
         assert db.session.get(Expense, sub).handover_id is None
 
 
-def test_recheck_after_reject_rejoins_a_later_handover(app):
-    """已歸班的單被會計退回、主管重新打勾後，必須能被「之後的結班」重新收編到新班。
+def test_recheck_after_reject_stays_in_original_handover(app):
+    """已歸班的單被會計退回、主管重新確認後，必須維持掛在原本那次結班。
 
-    2026-08-06 實機發現：check() 不清 handover_id，單永遠掛著舊那次結班，而 handover()
-    只掃 handover_id IS NULL → 這種單再也不會被任何一次結班收編，主管總表永遠顯示在舊班那格
-    （且沒有任何畫面提示它掉隊）。語意上「主管重新簽核＝重新歸班」，故 check 要清歸班。
+    使用者裁決（2026-08-06）：班別＝當初交接的歷史事實，那一班主管已經交接核對過，
+    事後不該被追加或抽走單據。被退回的單「今日事今日畢」，月結前就會處理完。
+    主管要看得出它被重新確認過，靠的是 resubmitted_at 標記（見另一個測試），不是換班。
     """
     mgr_id, sid, a1, a2, sub = _seed(app)
     c = _client(app, mgr_id)
@@ -87,21 +87,20 @@ def test_recheck_after_reject_rejoins_a_later_handover(app):
     with app.app_context():
         e = db.session.get(Expense, a1)
         assert e.status == "audited"
-        assert e.handover_id is None, "重新打勾後應回到未歸班，才能被下一次結班收編"
+        assert e.handover_id == h1, "重新確認不得改變歸班——班別是交接當下的歷史事實"
+        assert e.resubmitted_at is not None, "重送時間要留著，總表才顯示得出 🔄 標記"
 
+    # 之後再結班也不該把它收編走（它已經有歸班，不在 handover_id IS NULL 的掃描範圍）
     r2 = c.post("/audit/handover", json={"type": "day"}).get_json()
-    assert r2["count"] == 1, "這次結班應收編那張重新打勾的單"
+    assert r2["count"] == 0, "已歸班的單不該被後續結班重新收編"
     with app.app_context():
-        h2 = r2["handover_id"]
-        assert db.session.get(Expense, a1).handover_id == h2   # 移到新班
-        assert db.session.get(Expense, a2).handover_id == h1    # 沒被碰的單留在舊班
+        assert db.session.get(Expense, a1).handover_id == h1
 
-    # 使用者真正的驗收點：它要出現在「按下結班當下那一班」的格子＝結班台灣日期 −1 天
-    # （今天 8/6 按結班 → 算在 8/5 那格），而不是留在被退回前那次結班的格子裡。
+    # 總表上它仍出現在原本那一班的班別分組裡
     label = (datetime.now(_TW).date() - timedelta(days=1)).isoformat()
     body = c.get(f"/audit/by-date?date={label}").get_json()
-    ids = [it["id"] for s in body["shifts"] for it in s["items"]]
-    assert a1 in ids, f"重新打勾的單應出現在 {label} 那格（本次結班的班別）"
+    sh1 = next(s for s in body["shifts"] if s["handover_id"] == h1)
+    assert a1 in [it["id"] for it in sh1["items"]], "重新確認過的單要留在原班的分組裡"
 
 
 def test_undo_reopens_last(app):
@@ -279,3 +278,24 @@ def test_empty_shift_still_creates_handover_with_periods(app):
     assert r["status"] == "ok" and r["count"] == 0
     with app.app_context():
         assert Handover.query.count() == 2
+
+
+def test_by_date_item_exposes_resubmitted_at(app):
+    """主管總表要拿得到 resubmitted_at，前端才畫得出 🔄 已重新確認 標記。
+    會計端 reconcile/serialize.py 早就帶這個欄位了，這裡補主管端缺的那一份。"""
+    mgr_id, sid, a1, a2, sub = _seed(app)
+    c = _client(app, mgr_id)
+    c.post("/audit/handover", json={"type": "day"})
+    with app.app_context():
+        e = db.session.get(Expense, a1)
+        e.status = "rejected"; db.session.commit()
+    assert c.post(f"/audit/{a1}/check").status_code == 200
+
+    label = (datetime.now(_TW).date() - timedelta(days=1)).isoformat()
+    body = c.get(f"/audit/by-date?date={label}").get_json()
+    items = [it for s in body["shifts"] for it in s["items"]]
+    got = next(it for it in items if it["id"] == a1)
+    assert got["resubmitted_at"], "被退回後重新確認的單要帶出重送時間"
+    # 沒被退回過的單這個欄位是 null（不是缺鍵），前端才能安心用 !! 判斷
+    untouched = next(it for it in items if it["id"] == a2)
+    assert "resubmitted_at" in untouched and untouched["resubmitted_at"] is None
