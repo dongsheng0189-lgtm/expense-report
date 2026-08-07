@@ -45,8 +45,9 @@ def test_owner_sees_logs(app):
     r = c.get(f"/expenses/{ids['eid']}/logs")
     assert r.status_code == 200
     logs = r.get_json()["logs"]
-    assert [l["action"] for l in logs] == ["edit", "check"]     # ts 升冪
-    assert logs[0]["actor_name"] == "emp" and logs[1]["actor_name"] == "mgr"
+    # 新→舊。seed 兩筆 ts 相同，靠 id 遞減決勝，所以後寫入的 check 在前。
+    assert [l["action"] for l in logs] == ["check", "edit"]
+    assert logs[0]["actor_name"] == "mgr" and logs[1]["actor_name"] == "emp"
 
 
 def test_same_store_manager_sees_logs(app):
@@ -94,5 +95,42 @@ def test_trail_excludes_logs_older_than_retention(app):
         db.session.commit()
     r = _client(app, ids["emp"]).get(f"/expenses/{ids['eid']}/logs")
     assert r.status_code == 200
-    # seed 的兩筆（now）仍在，舊那筆被濾掉 → 仍是 2 筆
-    assert [l["action"] for l in r.get_json()["logs"]] == ["edit", "check"]
+    # seed 的兩筆（now）仍在，舊那筆被濾掉 → 仍是 2 筆（新→舊）
+    assert [l["action"] for l in r.get_json()["logs"]] == ["check", "edit"]
+
+
+def _seed_with_reject(app):
+    """另建一組 seed：ts 明確遞增、且有一筆會計退回，供排序與姓名遮蔽兩測使用。
+    上面的 _seed 兩筆 ts 相同（靠 id 決勝），驗不出真正的時間排序。"""
+    ids = _seed(app)
+    with app.app_context():
+        acc = User(name="acc", role="accountant", store_id=ids["store"]); acc.set_password("1234")
+        db.session.add(acc); db.session.commit()
+        now = datetime.now(timezone.utc)
+        # 用相對於現在的時間，不寫死日期，免得隨台灣日曆漂移撞到保留邊界。
+        e_log = AuditLog.query.filter_by(expense_id=ids["eid"], action="edit").one()
+        c_log = AuditLog.query.filter_by(expense_id=ids["eid"], action="check").one()
+        e_log.ts = now - timedelta(minutes=30)
+        c_log.ts = now - timedelta(minutes=20)
+        db.session.add(AuditLog(expense_id=ids["eid"], actor_user_id=acc.id, action="reject",
+                                before_json=None, after_json={"status": "rejected"},
+                                ts=now - timedelta(minutes=10)))
+        db.session.commit()
+    return ids
+
+
+def test_logs_newest_first(app):
+    ids = _seed_with_reject(app)
+    c = _client(app, ids["mgr"])
+    logs = c.get(f"/expenses/{ids['eid']}/logs").get_json()["logs"]
+    ts_list = [r["ts"] for r in logs]
+    assert ts_list == sorted(ts_list, reverse=True), "單據歷程要新→舊"
+
+
+def test_reject_log_hides_actor_name(app):
+    """會計退回不顯示會計姓名——姓名在後端就不給，不是前端隱藏。"""
+    ids = _seed_with_reject(app)
+    c = _client(app, ids["mgr"])
+    rows = {r["action"]: r for r in c.get(f"/expenses/{ids['eid']}/logs").get_json()["logs"]}
+    assert rows["reject"]["actor_name"] is None
+    assert rows["check"]["actor_name"] is not None   # 其他動作照常有名字

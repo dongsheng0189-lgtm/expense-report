@@ -47,6 +47,15 @@ test('renderTrailRows 顯示改動內容 A→B', () => {
   assert.match(html, /分類 餐飲→交通/);
 });
 
+test('renderTrailRows：沒有 actor_name 時不渲染「姓名・」前綴', () => {
+  const html = renderTrailRows([
+    { actor_name: null, ts: '2026-08-07T02:00:00Z', action: 'reject' },
+  ]);
+  assert.doesNotMatch(html, /—・/);
+  assert.doesNotMatch(html, /^<div class="au-trail-row">・/);
+  assert.match(html, /退回/);
+});
+
 test('renderTrailRows 空值顯示（空）', () => {
   const html = renderTrailRows([
     { actor_name: '小明', ts: '2026-07-09T02:00:00+00:00', action: 'edit',

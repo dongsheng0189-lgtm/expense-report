@@ -116,7 +116,8 @@ def logs(eid):
     cutoff = retention_cutoff(datetime.now(timezone.utc))
     rows = (AuditLog.query.filter_by(expense_id=eid)
             .filter(AuditLog.ts >= cutoff)
-            .order_by(AuditLog.ts.asc(), AuditLog.id.asc()).all())
+            # 單據歷程新→舊：使用者打開歷程最關心「最近發生什麼」。
+            .order_by(AuditLog.ts.desc(), AuditLog.id.desc()).all())
     uids = {r.actor_user_id for r in rows}
     names = {u.id: display_name(u) for u in User.query.filter(User.id.in_(uids)).all()} if uids else {}
     # 解析軌跡涉及的分類 id→名稱（before/after 存的是 category_id）
@@ -127,8 +128,11 @@ def logs(eid):
                 cids.add(j["category_id"])
     cat_names = ({c.id: c.name for c in Category.query.filter(Category.id.in_(cids)).all()}
                  if cids else {})
+    # 退回（reject）不顯示是哪個會計退的：使用者要求只寫「退回」。
+    # 在後端就不給名字，姓名根本不離開伺服器，比前端隱藏安全。
     return jsonify(status="ok", logs=[
-        {"actor_name": names.get(r.actor_user_id), "ts": iso_utc(r.ts), "action": r.action,
+        {"actor_name": None if r.action == "reject" else names.get(r.actor_user_id),
+         "ts": iso_utc(r.ts), "action": r.action,
          "changes": log_changes(r.before_json, r.after_json, cat_names)}
         for r in rows
     ])

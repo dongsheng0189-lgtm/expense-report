@@ -54,7 +54,10 @@ export function renderTrailRows(logs) {
       .map((c) => `${escapeHtml(c.field)} ${escapeHtml(fmtVal(c.from))}→${escapeHtml(fmtVal(c.to))}`)
       .join('；');
     const suffix = detail ? `：${detail}` : '';
-    return `<div class="au-trail-row">${escapeHtml(l.actor_name || '—')}・${formatDateTimeTW(l.ts)}・${action_label(l.action)}${suffix}</div>`;
+    // 退回的軌跡後端刻意不給 actor_name（不顯示是哪個會計退的）。
+    // 這時整個「姓名・」前綴都不渲染，否則會變成難看的「—・時間・退回」。
+    const who = l.actor_name ? `${escapeHtml(l.actor_name)}・` : '';
+    return `<div class="au-trail-row">${who}${formatDateTimeTW(l.ts)}・${action_label(l.action)}${suffix}</div>`;
   }).join('');
 }
 

@@ -36,10 +36,9 @@ def test_log_edit_only_when_changed(app):
 
 
 def test_log_changes_amount_field_label_is_locked():
-    """前端 audit_util.js 的 fmtVal 靠字串字面比對 field === '金額' 來決定要不要套金額遮罩
-    （操作記錄顯示 A→B 時，金額要遮、分類/備註不遮）。這條字串完全由這支函式產生，
-    後端若日後改字或新增別的金額類標籤，前端會靜默不遮罩、直接把真金額印在操作記錄上——
-    正是遮罩功能要防的事，而且不會有任何錯誤訊息。鎖住這裡，字串一改測試就會炸。"""
+    """changes[].field 由這支函式產生，會被前端 renderTrailRows 原封不動印給使用者看
+    （單據歷程的 A→B 明細：「金額 100→250」）。這是面向使用者的文案，不是內部鍵值，
+    後端改字或改用英文欄名，畫面就會跟著變且不會有任何錯誤訊息。鎖住「金額」這個標籤。"""
     changes = log_changes({"amount": 100.0, "category_id": None, "note": None},
                            {"amount": 250.0, "category_id": None, "note": None},
                            {})
