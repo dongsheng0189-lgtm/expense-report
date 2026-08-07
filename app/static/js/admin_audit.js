@@ -2,6 +2,7 @@ import { api } from './admin_api.js';
 import { listCategories } from './expenses_api.js';
 import { escapeHtml } from './admin_util.js';
 import { categoryOptionsHtml, lightLabel, parseAmountInput } from './expenses_util.js';
+import { formatMasked } from './amount_mask.js';
 import { formatMoney, formatDateTimeTW, renderTrailRows, status_label, auditErrMsg, showResubmitTag } from './audit_util.js';
 import { openImageLightbox } from './lightbox.js';
 import { wkConfirm } from './wk_modal.js';
@@ -277,7 +278,7 @@ function rowHtml(e, tree, readOnly = false) {
     : `<select data-f="category">${categoryOptionsHtml(tree, e.category_id)}</select>${lastModTag(e, 'category')}`;
   const amtCell = readOnly
     ? (e.amount == null ? '' : formatMoney(e.amount))
-    : `<input value="${e.amount ?? ''}" inputmode="decimal" data-f="amount" class="wk-input">`;
+    : `<input value="${e.amount == null ? '' : formatMasked(e.amount).text}" inputmode="decimal" data-f="amount" class="wk-input">`;
   const noteCell = readOnly
     ? escapeHtml(e.note || '')
     : `<input value="${escapeHtml(e.note || '')}" maxlength="200" placeholder="備註（可留空）" data-f="note" class="wk-input">`;

@@ -5,6 +5,7 @@ import { api } from './admin_api.js';
 import { listCategories } from './expenses_api.js';
 import { escapeHtml } from './admin_util.js';
 import { categoryOptionsHtml, lightLabel, parseAmountInput } from './expenses_util.js';
+import { formatMasked } from './amount_mask.js';
 import { formatMoney, formatDateTimeTW, status_label, renderTrailRows, auditErrMsg, showResubmitTag } from './audit_util.js';
 import { openImageLightbox } from './lightbox.js';
 import { wkConfirm } from './wk_modal.js';
@@ -116,7 +117,7 @@ function cardHtml(e, tree, readOnly = false) {
     </div>`
     : `<div class="mb-au-fields">
       <div class="mb-au-field"><label>分類</label><select data-f="category">${categoryOptionsHtml(tree, e.category_id)}</select></div>
-      <div class="mb-au-field"><label>金額${mgrEdit}</label><input class="amt num" inputmode="decimal" data-f="amount" value="${e.amount ?? ''}"></div>
+      <div class="mb-au-field"><label>金額${mgrEdit}</label><input class="amt num" inputmode="decimal" data-f="amount" value="${e.amount == null ? '' : formatMasked(e.amount).text}"></div>
       <div class="mb-au-field full"><label>備註</label><input data-f="note" maxlength="200" placeholder="備註（可留空）" value="${escapeHtml(e.note || '')}"></div>
     </div>`;
   const checkBtn = readOnly

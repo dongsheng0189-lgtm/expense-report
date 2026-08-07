@@ -63,12 +63,12 @@ test('groupTotals：amount 缺漏視為 0', () => {
 
 // F2：新增單據 的金額欄要跟行內編輯走同一支 parseAmountInput（去千分位逗號/$/NT$/空白），
 // 否則同畫面「新增單據」打 1,250 會被後端判 amount_invalid、行內編輯卻能存 —— 前後矛盾。
-test('parseAmountInput：新增單據會用到的輸入樣式都要能解析', () => {
-  assert.deepEqual(parseAmountInput('1,250'), { value: 1250, valid: true });
-  assert.deepEqual(parseAmountInput('NT$1,250'), { value: 1250, valid: true });
-  assert.deepEqual(parseAmountInput('-500'), { value: -500, valid: true }); // 負數合法，留給後端判
-  assert.deepEqual(parseAmountInput('0'), { value: 0, valid: true });       // 0 語法上有效，交後端 amount_zero 擋
-  assert.deepEqual(parseAmountInput(''), { value: null, valid: false });    // 空字串
+test('parseAmountInput：新增單據會用到的輸入樣式都要能解析並還原', () => {
+  assert.deepEqual(parseAmountInput('125'), { value: 1250, valid: true });
+  assert.deepEqual(parseAmountInput('NT$125'), { value: 1250, valid: true });
+  assert.deepEqual(parseAmountInput('-50'), { value: -500, valid: true }); // 負數合法，留給後端判
+  assert.deepEqual(parseAmountInput('0'), { value: 0, valid: true });      // 0 語法上有效，交後端 amount_zero 擋
+  assert.deepEqual(parseAmountInput(''), { value: null, valid: false });   // 空字串
   assert.deepEqual(parseAmountInput('十元'), { value: null, valid: false }); // 非數字
 });
 

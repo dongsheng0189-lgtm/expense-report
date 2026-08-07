@@ -343,7 +343,7 @@ export async function showReconcilePanel(identity) {
       <td><span class="wk-store-tag">${escapeHtml(e.store_code || e.store_name || '')}</span></td>
       <td>${editable ? `<select data-f="category">${categoryOptionsHtml(state.categories, e.category_id)}</select>` : escapeHtml(e.category_name || '')}</td>
       <td class="num${negative ? ' neg' : ''}">${editable
-        ? `<input value="${e.amount ?? ''}" inputmode="decimal" data-f="amount" class="wk-amt-input${negative ? ' neg' : ''}"${amountLocked ? ' disabled title="主管核准單金額不可改，請退回給主管"' : ''}>`
+        ? `<input value="${e.amount == null ? '' : formatMasked(e.amount).text}" inputmode="decimal" data-f="amount" class="wk-amt-input${negative ? ' neg' : ''}"${amountLocked ? ' disabled title="主管核准單金額不可改，請退回給主管"' : ''}>`
         : fmtAmount(e.amount).text}</td>
       <td><div class="wk-lamp-cell">${lightLabel(e.light)}<span class="wk-status">${escapeHtml(STATUS_LABEL[e.status] || e.status)}</span>${rejectInfo}${resubmitBadge}</div></td>
       <td class="rc-rowbtns">
