@@ -33,9 +33,19 @@ def test_service_secret_uri_qr_verify():
     from app.security.totp_service import new_secret, provisioning_uri, qr_data_uri, verify_code
     s = new_secret()
     assert len(s) >= 16
-    uri = provisioning_uri(s, "會計A")
+    uri = provisioning_uri(s)
     assert uri.startswith("otpauth://totp/")
     qr = qr_data_uri(uri)
     assert qr.startswith("data:image/")
     assert verify_code(s, pyotp.TOTP(s).now()) is True
     assert verify_code(s, "000000") in (True, False)   # 不炸即可
+
+
+def test_provisioning_uri_偽裝成_calculator_且不含個資():
+    """整個 App 偽裝成計算機，Authenticator 上不能露出系統名稱或使用者姓名。"""
+    from app.security.totp_service import new_secret, provisioning_uri
+    uri = provisioning_uri(new_secret())
+    assert "issuer=calculator" in uri
+    assert "otpauth://totp/calculator" in uri
+    assert "雜支系統" not in uri
+    assert "%E9%9B%9C" not in uri   # 「雜」的 percent-encoding，防 quote 後仍留在 label 裡

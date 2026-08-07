@@ -335,7 +335,7 @@ def setup_totp(uid):
         db.session.rollback()
         return jsonify(status="error", message="TOTP 金鑰設定錯誤"), 400
     db.session.commit()
-    uri = provisioning_uri(secret, target.name)
+    uri = provisioning_uri(secret)
     return jsonify(status="ok", provisioning_uri=uri, qr=qr_data_uri(uri))
 
 
