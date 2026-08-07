@@ -34,8 +34,12 @@ export function unmaskAmount(shown) {
 export function formatMasked(real) {
   const m = maskAmount(real);
   if (m === null) return { text: '—', negative: false };
+  // 先四捨五入到顯示精度，再由同一個值決定文字與正負——否則 -0.4 會顯示成
+  // 「-0.0 且 negative=true」，JS 負零更會出現「文字帶負號但 negative=false」。
+  // `|| 0` 把 -0 正規化成 +0。
+  const rounded = Math.round(m * 10) / 10 || 0;
   return {
-    text: m.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 }),
-    negative: m < 0,
+    text: rounded.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 }),
+    negative: rounded < 0,
   };
 }

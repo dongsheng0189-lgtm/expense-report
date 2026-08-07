@@ -60,3 +60,11 @@ test('formatMasked：空值回破折號', () => {
 test('formatMasked：含分的值顯示時四捨五入到一位（唯讀不會被寫回，可接受）', () => {
   assert.equal(formatMasked(1290.5).text, '129.1');
 });
+
+test('formatMasked：接近零的負值不可出現 -0.0，且 text 與 negative 必須一致', () => {
+  assert.deepEqual(formatMasked(-0.4), { text: '0.0', negative: false });
+  assert.deepEqual(formatMasked(-0), { text: '0.0', negative: false });
+  assert.deepEqual(formatMasked(0), { text: '0.0', negative: false });
+  // 正常負數不受影響
+  assert.deepEqual(formatMasked(-1250), { text: '-125.0', negative: true });
+});
