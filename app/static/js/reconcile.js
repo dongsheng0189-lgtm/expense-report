@@ -5,6 +5,7 @@ import { renderMonthReport } from './month_report.js';
 import { renderLearning } from './learning_pane.js';
 import { escapeHtml, isValidPin } from './admin_util.js';
 import { categoryOptionsHtml, parseAmountInput, lightLabel } from './expenses_util.js';
+import { formatMasked } from './amount_mask.js';
 import { openImageLightbox } from './lightbox.js';
 import { formatDateTimeTW } from './audit_util.js';
 import { wkConfirm, wkPrompt } from './wk_modal.js';
@@ -63,14 +64,10 @@ function errMsg(code) {
   return ERR_MSG[code] || '操作失敗，請重試';
 }
 
-/** 金額格式化：回 {text, negative}。負數要紅字。 */
+/** 金額格式化：回 {text, negative}。負數要紅字。遮罩後（÷10）顯示。 */
 export function fmtAmount(n) {
   if (n === null || n === undefined) return { text: '—', negative: false };
-  const num = Number(n);
-  return {
-    text: num.toLocaleString('en-US', { maximumFractionDigits: 2 }),
-    negative: num < 0,
-  };
+  return formatMasked(n);
 }
 
 /** 從 groups 算合計（後端也算，這支供前端即時篩選後重算用）。 */

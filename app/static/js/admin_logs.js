@@ -1,6 +1,6 @@
 import { api } from './admin_api.js';
 import { escapeHtml } from './admin_util.js';
-import { formatDateTimeTW, action_label } from './audit_util.js';
+import { formatDateTimeTW, action_label, fmtVal } from './audit_util.js';
 import { paginate } from './paginate.js';
 
 // 台灣今日（YYYY-MM-DD）
@@ -53,12 +53,12 @@ export async function renderLogs(container, identity, storeId) {
   const pageInfo = container.querySelector('#lg-pageinfo');
   dsel.value = dates[0]; // 預設最新那天
 
-  const fmtVal = (v) => (v === null || v === undefined || v === '') ? '（空）' : String(v);
   // 「修改」等動作的改動明細：金額/分類/備註 A→B，讓經理一眼看出改了什麼、好追查。
+  // fmtVal 與主管端歷程共用同一支（audit_util.js），兩邊顯示規則必須一致。
   function changesHtml(changes) {
     if (!changes || !changes.length) return '';
     const txt = changes
-      .map((c) => `${escapeHtml(c.field)} ${escapeHtml(fmtVal(c.from))}→${escapeHtml(fmtVal(c.to))}`)
+      .map((c) => `${escapeHtml(c.field)} ${escapeHtml(fmtVal(c.from, c.field))}→${escapeHtml(fmtVal(c.to, c.field))}`)
       .join('；');
     return `<div style="font-size:12px;color:var(--wk-muted);margin-top:2px">${txt}</div>`;
   }

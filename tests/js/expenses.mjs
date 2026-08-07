@@ -4,9 +4,9 @@ import {
   formatAmount, lightLabel, businessDateDisplay, parseAmountInput, categoryOptionsHtml, sumAmounts,
 } from '../../app/static/js/expenses_util.js';
 
-test('formatAmount thousands + null', () => {
-  assert.equal(formatAmount(1290), '1,290');
-  assert.equal(formatAmount(5230.5), '5,230.5');
+test('formatAmount 遮罩後千分位 + 固定一位小數 + null', () => {
+  assert.equal(formatAmount(1290), '129.0');
+  assert.equal(formatAmount(52300), '5,230.0');
   assert.equal(formatAmount(null), '—');
 });
 

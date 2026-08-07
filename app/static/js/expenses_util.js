@@ -1,6 +1,8 @@
+import { formatMasked } from './amount_mask.js';
+
+// 唯讀顯示金額。遮罩後（÷10）的文字，null/非數字回破折號。
 export function formatAmount(n) {
-  if (n === null || n === undefined || Number.isNaN(n)) return '—';
-  return Number(n).toLocaleString('en-US');
+  return formatMasked(n).text;
 }
 
 export function lightLabel(light) {

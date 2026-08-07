@@ -126,7 +126,7 @@ function summaryRowHtml(e) {
       <td>${e.thumb_url ? `<img src="${e.thumb_url}" width="40" class="au-thumb" data-zoom="${e.image_url || ''}">` : '—'}</td>
       <td>${escapeHtml(e.summary || '')}${e.is_no_receipt ? ' <span class="au-mod">無單據</span>' : ''}</td>
       <td>${escapeHtml(e.category_name || '')}${lastModTag(e, 'category')}</td>
-      <td>${e.amount ?? ''}${e.is_modified_by_manager ? ' <span class="au-mod">主管改</span>' : ''}${lastModTag(e, 'amount')}</td>
+      <td>${e.amount == null ? '' : formatMoney(e.amount)}${e.is_modified_by_manager ? ' <span class="au-mod">主管改</span>' : ''}${lastModTag(e, 'amount')}</td>
       <td>${e.note ? escapeHtml(e.note) : ''}</td>
       <td>${lightLabel(e.light)}</td>
       <td>${escapeHtml(status_label(e.status))}${resubmitTag(e)}</td>
@@ -276,7 +276,7 @@ function rowHtml(e, tree, readOnly = false) {
     ? escapeHtml(e.category_name || '未分類')
     : `<select data-f="category">${categoryOptionsHtml(tree, e.category_id)}</select>${lastModTag(e, 'category')}`;
   const amtCell = readOnly
-    ? escapeHtml(String(e.amount ?? ''))
+    ? (e.amount == null ? '' : formatMoney(e.amount))
     : `<input value="${e.amount ?? ''}" inputmode="decimal" data-f="amount" class="wk-input">`;
   const noteCell = readOnly
     ? escapeHtml(e.note || '')

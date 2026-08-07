@@ -111,7 +111,7 @@ function cardHtml(e, tree, readOnly = false) {
   const fields = readOnly
     ? `<div class="mb-au-fields">
       <div class="mb-au-field"><label>分類</label><span class="mb-au-ro-val">${escapeHtml(e.category_name || '未分類')}</span></div>
-      <div class="mb-au-field"><label>金額${mgrEdit}</label><span class="mb-au-ro-val num">${escapeHtml(String(e.amount ?? ''))}</span></div>
+      <div class="mb-au-field"><label>金額${mgrEdit}</label><span class="mb-au-ro-val num">${e.amount == null ? '' : formatMoney(e.amount)}</span></div>
       <div class="mb-au-field full"><label>備註</label><span class="mb-au-ro-val">${escapeHtml(e.note || '')}</span></div>
     </div>`
     : `<div class="mb-au-fields">

@@ -1,8 +1,9 @@
 import { escapeHtml } from './admin_util.js';
+import { formatMasked } from './amount_mask.js';
 
+// 小計/總額顯示。沿用舊語意：非數字視為 0（小計欄顯示 0.0 比破折號合理）。
 export function formatMoney(n) {
-  const num = Number(n) || 0;
-  return num.toLocaleString('en-US');
+  return formatMasked(Number(n) || 0).text;
 }
 
 export function formatDateTimeTW(iso) {
@@ -41,15 +42,20 @@ export function status_label(status) {
   return STATUS_LABELS[status] || status || '';
 }
 
-function fmtVal(v) {
-  return (v === null || v === undefined || v === '') ? '（空）' : String(v);
+// 操作記錄的 A→B 明細。金額欄要遮罩；分類/備註是文字，硬轉會變亂碼，原樣輸出。
+// field 字串由後端 app/audit/log.py 產生，金額那筆固定是「金額」。
+// 匯出供 admin_logs.js（經理端操作記錄）共用——兩邊顯示規則必須一致。
+export function fmtVal(v, field) {
+  if (v === null || v === undefined || v === '') return '（空）';
+  if (field === '金額') return formatMasked(v).text;
+  return String(v);
 }
 
 export function renderTrailRows(logs) {
   if (!logs || !logs.length) return '<div class="au-trail-empty">無修改記錄</div>';
   return logs.map((l) => {
     const detail = (l.changes || [])
-      .map((c) => `${escapeHtml(c.field)} ${escapeHtml(fmtVal(c.from))}→${escapeHtml(fmtVal(c.to))}`)
+      .map((c) => `${escapeHtml(c.field)} ${escapeHtml(fmtVal(c.from, c.field))}→${escapeHtml(fmtVal(c.to, c.field))}`)
       .join('；');
     const suffix = detail ? `：${detail}` : '';
     return `<div class="au-trail-row">${escapeHtml(l.actor_name || '—')}・${formatDateTimeTW(l.ts)}・${action_label(l.action)}${suffix}</div>`;

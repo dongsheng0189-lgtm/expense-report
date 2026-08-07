@@ -1,5 +1,6 @@
 import { reportsApi } from './reports_api.js';
 import { escapeHtml } from './admin_util.js';
+import { formatMasked } from './amount_mask.js';
 
 /**
  * 純函式：把一個 cell（{reconciled, pending}）格式化成「單一總額」顯示文字。
@@ -8,7 +9,7 @@ import { escapeHtml } from './admin_util.js';
  */
 export function formatCell(cell) {
   const total = Number((cell && cell.reconciled) || 0) + Number((cell && cell.pending) || 0);
-  return { text: total.toLocaleString('en-US', { maximumFractionDigits: 2 }), negative: total < 0 };
+  return formatMasked(total);
 }
 
 /**

@@ -3,27 +3,25 @@ import assert from 'node:assert/strict';
 import { fmtAmount, groupTotals, applyAmountEdit, showResubmitBadge, periodBadge, canReject, isAmountLocked } from '../../app/static/js/reconcile.js';
 import { parseAmountInput } from '../../app/static/js/expenses_util.js';
 
-test('負數帶 negative 旗標', () => {
-  const r = fmtAmount(-1250.5);
-  assert.equal(r.negative, true);
+test('fmtAmount 負數遮罩後帶 negative', () => {
+  const r = fmtAmount(-12505);
   assert.equal(r.text, '-1,250.5');
+  assert.equal(r.negative, true);
 });
 
-test('正數不帶旗標', () => {
-  const r = fmtAmount(1250);
+test('fmtAmount 正數遮罩', () => {
+  const r = fmtAmount(12500);
+  assert.equal(r.text, '1,250.0');
   assert.equal(r.negative, false);
-  assert.equal(r.text, '1,250');
 });
 
-test('零視為非負', () => {
+test('fmtAmount 0 不算負數', () => {
   assert.equal(fmtAmount(0).negative, false);
+  assert.equal(fmtAmount(0).text, '0.0');
 });
 
-test('null 顯示破折號', () => {
+test('fmtAmount null/undefined 回破折號', () => {
   assert.equal(fmtAmount(null).text, '—');
-});
-
-test('undefined 顯示破折號', () => {
   assert.equal(fmtAmount(undefined).text, '—');
 });
 

@@ -7,7 +7,7 @@
  */
 // CACHE_NAME 現在只用於「離線快取的版本命名」；因 /static/ 已改 network-first，
 // 前端改動線上會即時生效、不再需要為了讓改動生效而 bump（bump 只影響離線快取汰換）。
-const CACHE_NAME = 'calc-v138';
+const CACHE_NAME = 'calc-v139';
 const STATIC_URLS = [
   '/',
   '/static/css/app.css',
@@ -20,6 +20,7 @@ const STATIC_URLS = [
   '/static/js/face_capture_modal.js',
   '/static/js/auth.js',
   '/static/js/idle_screen.js',
+  '/static/js/amount_mask.js',
   '/static/js/expenses_util.js',
   '/static/js/expenses_api.js',
   '/static/js/admin_util.js',
