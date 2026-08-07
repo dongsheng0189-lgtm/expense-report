@@ -328,7 +328,7 @@ export async function showAdminPanel(identity) {
         <div class="wk-card-head"><span class="wk-card-title">店 × 科目 交叉表</span>
           <span class="wk-badge wk-badge-scope" id="report-scope-badge">${label}</span></div>
         <div class="table-wrap" id="report-wrap"></div>
-        <div class="wk-report-note">金額單位：新台幣。僅計入「已核銷」單據；退回與挪期不列入。負數以紅字顯示。</div>
+        <div class="wk-report-note">僅計入「已核銷」單據；退回與挪期不列入。負數以紅字顯示。</div>
       </div></div>`;
     const draw = () => renderMonthReport(container.querySelector('#report-wrap'),
       { periodId: state.periodId != null ? String(state.periodId) : undefined,
