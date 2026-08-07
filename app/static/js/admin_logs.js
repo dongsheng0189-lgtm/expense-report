@@ -58,7 +58,7 @@ export async function renderLogs(container, identity, storeId) {
   function changesHtml(changes) {
     if (!changes || !changes.length) return '';
     const txt = changes
-      .map((c) => `${escapeHtml(c.field)} ${escapeHtml(fmtVal(c.from, c.field))}→${escapeHtml(fmtVal(c.to, c.field))}`)
+      .map((c) => `${escapeHtml(c.field)} ${escapeHtml(fmtVal(c.from))}→${escapeHtml(fmtVal(c.to))}`)
       .join('；');
     return `<div style="font-size:12px;color:var(--wk-muted);margin-top:2px">${txt}</div>`;
   }

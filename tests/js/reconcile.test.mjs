@@ -3,21 +3,21 @@ import assert from 'node:assert/strict';
 import { fmtAmount, groupTotals, applyAmountEdit, showResubmitBadge, periodBadge, canReject, isAmountLocked } from '../../app/static/js/reconcile.js';
 import { parseAmountInput } from '../../app/static/js/expenses_util.js';
 
-test('fmtAmount 負數遮罩後帶 negative', () => {
-  const r = fmtAmount(-12505);
+test('fmtAmount 負數帶 negative', () => {
+  const r = fmtAmount(-1250.5);
   assert.equal(r.text, '-1,250.5');
   assert.equal(r.negative, true);
 });
 
-test('fmtAmount 正數遮罩', () => {
-  const r = fmtAmount(12500);
-  assert.equal(r.text, '1,250.0');
+test('fmtAmount 正數', () => {
+  const r = fmtAmount(1250);
+  assert.equal(r.text, '1,250');
   assert.equal(r.negative, false);
 });
 
 test('fmtAmount 0 不算負數', () => {
   assert.equal(fmtAmount(0).negative, false);
-  assert.equal(fmtAmount(0).text, '0.0');
+  assert.equal(fmtAmount(0).text, '0');
 });
 
 test('fmtAmount null/undefined 回破折號', () => {
@@ -63,12 +63,12 @@ test('groupTotals：amount 缺漏視為 0', () => {
 
 // F2：新增單據 的金額欄要跟行內編輯走同一支 parseAmountInput（去千分位逗號/$/NT$/空白），
 // 否則同畫面「新增單據」打 1,250 會被後端判 amount_invalid、行內編輯卻能存 —— 前後矛盾。
-test('parseAmountInput：新增單據會用到的輸入樣式都要能解析並還原', () => {
-  assert.deepEqual(parseAmountInput('1,250'), { value: 12500, valid: true });
-  assert.deepEqual(parseAmountInput('NT$1,250'), { value: 12500, valid: true });
-  assert.deepEqual(parseAmountInput('-50'), { value: -500, valid: true }); // 負數合法，留給後端判
-  assert.deepEqual(parseAmountInput('0'), { value: 0, valid: true });      // 0 語法上有效，交後端 amount_zero 擋
-  assert.deepEqual(parseAmountInput(''), { value: null, valid: false });   // 空字串
+test('parseAmountInput：新增單據會用到的輸入樣式都要能解析', () => {
+  assert.deepEqual(parseAmountInput('1,250'), { value: 1250, valid: true });
+  assert.deepEqual(parseAmountInput('NT$1,250'), { value: 1250, valid: true });
+  assert.deepEqual(parseAmountInput('-500'), { value: -500, valid: true }); // 負數合法，留給後端判
+  assert.deepEqual(parseAmountInput('0'), { value: 0, valid: true });       // 0 語法上有效，交後端 amount_zero 擋
+  assert.deepEqual(parseAmountInput(''), { value: null, valid: false });    // 空字串
   assert.deepEqual(parseAmountInput('十元'), { value: null, valid: false }); // 非數字
 });
 

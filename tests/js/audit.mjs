@@ -2,11 +2,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { formatMoney, formatDateTimeTW } from '../../app/static/js/audit_util.js';
 
-test('formatMoney 遮罩後千分位', () => {
-  assert.equal(formatMoney(1290), '129.0');
-  assert.equal(formatMoney(0), '0.0');
-  assert.equal(formatMoney(1805), '180.5');
-  assert.equal(formatMoney(null), '0.0');   // 沿用舊語意：非數字視為 0，小計欄不顯示破折號
+test('formatMoney thousands', () => {
+  assert.equal(formatMoney(1290), '1,290');
+  assert.equal(formatMoney(0), '0');
+  assert.equal(formatMoney(180.5), '180.5');
 });
 
 test('formatDateTimeTW Asia/Taipei', () => {

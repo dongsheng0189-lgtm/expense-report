@@ -43,7 +43,7 @@ test('renderTrailRows 顯示改動內容 A→B', () => {
     { actor_name: '小明', ts: '2026-07-09T02:00:00+00:00', action: 'edit',
       changes: [{ field: '金額', from: 100, to: 250 }, { field: '分類', from: '餐飲', to: '交通' }] },
   ]);
-  assert.match(html, /金額 10\.0→25\.0/);   // 金額欄遮罩後顯示
+  assert.match(html, /金額 100→250/);
   assert.match(html, /分類 餐飲→交通/);
 });
 
@@ -53,28 +53,4 @@ test('renderTrailRows 空值顯示（空）', () => {
       changes: [{ field: '分類', from: null, to: '交通' }] },
   ]);
   assert.match(html, /分類 （空）→交通/);
-});
-
-test('renderTrailRows：金額欄要遮罩，分類/備註原樣不動', () => {
-  const html = renderTrailRows([
-    { actor_name: '王小明', ts: '2026-08-07T02:00:00Z', action: 'edit',
-      changes: [
-        { field: '金額', from: 500, to: 600 },
-        { field: '分類', from: '文具', to: '餐費' },
-        { field: '備註', from: '買原子筆', to: '買便當' },
-      ] },
-  ]);
-  assert.match(html, /金額 50\.0→60\.0/);
-  assert.match(html, /分類 文具→餐費/);
-  assert.match(html, /備註 買原子筆→買便當/);
-  assert.doesNotMatch(html, /500/);
-  assert.doesNotMatch(html, /600/);
-});
-
-test('renderTrailRows：金額為空仍顯示（空），不會變成 0.0', () => {
-  const html = renderTrailRows([
-    { actor_name: '王小明', ts: '2026-08-07T02:00:00Z', action: 'edit',
-      changes: [{ field: '金額', from: null, to: 600 }] },
-  ]);
-  assert.match(html, /金額 （空）→60\.0/);
 });

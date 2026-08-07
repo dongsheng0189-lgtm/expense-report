@@ -1,8 +1,6 @@
-import { formatMasked, unmaskAmount } from './amount_mask.js';
-
-// 唯讀顯示金額。遮罩後（÷10）的文字，null/非數字回破折號。
 export function formatAmount(n) {
-  return formatMasked(n).text;
+  if (n === null || n === undefined || Number.isNaN(n)) return '—';
+  return Number(n).toLocaleString('en-US');
 }
 
 export function lightLabel(light) {
@@ -19,7 +17,6 @@ export function sumAmounts(expenses) {
 }
 
 // 解析使用者輸入的金額字串（去千分位逗號/空白/前置 NT$、$）。
-// 輸入框裡的數字是「遮罩過的顯示值」，回傳前 unmask 還原成真值送給後端。
 // 回傳 { value, valid }；空字串或無法解析成有限數 → { value: null, valid: false }。
 export function parseAmountInput(raw) {
   const s = String(raw == null ? '' : raw)
@@ -31,7 +28,7 @@ export function parseAmountInput(raw) {
   if (s === '') return { value: null, valid: false };
   const n = Number(s);
   if (!Number.isFinite(n)) return { value: null, valid: false };
-  return { value: unmaskAmount(n), valid: true };
+  return { value: n, valid: true };
 }
 
 function esc(s) {

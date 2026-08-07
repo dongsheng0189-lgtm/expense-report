@@ -3,11 +3,10 @@ import assert from 'node:assert/strict';
 import {
   formatAmount, lightLabel, businessDateDisplay, parseAmountInput, categoryOptionsHtml, sumAmounts,
 } from '../../app/static/js/expenses_util.js';
-import { formatMasked } from '../../app/static/js/amount_mask.js';
 
-test('formatAmount 遮罩後千分位 + 固定一位小數 + null', () => {
-  assert.equal(formatAmount(1290), '129.0');
-  assert.equal(formatAmount(52300), '5,230.0');
+test('formatAmount thousands + null', () => {
+  assert.equal(formatAmount(1290), '1,290');
+  assert.equal(formatAmount(5230.5), '5,230.5');
   assert.equal(formatAmount(null), '—');
 });
 
@@ -25,10 +24,10 @@ test('lightLabel maps', () => {
   assert.equal(lightLabel('red'), '🔴');
 });
 
-test('parseAmountInput 去千分位/幣別/空白後還原成真值(×10)', () => {
-  assert.deepEqual(parseAmountInput('120'), { value: 1200, valid: true });
-  assert.deepEqual(parseAmountInput('1,200'), { value: 12000, valid: true });
-  assert.deepEqual(parseAmountInput('NT$ 523.0'), { value: 5230, valid: true });
+test('parseAmountInput strips commas / currency / blanks', () => {
+  assert.deepEqual(parseAmountInput('1,200'), { value: 1200, valid: true });
+  assert.deepEqual(parseAmountInput('1200'), { value: 1200, valid: true });
+  assert.deepEqual(parseAmountInput('NT$ 5,230'), { value: 5230, valid: true });
   assert.deepEqual(parseAmountInput(''), { value: null, valid: false });
   assert.deepEqual(parseAmountInput('abc'), { value: null, valid: false });
 });
@@ -70,21 +69,4 @@ test('categoryOptionsHtml 無子類大類可被 selected', () => {
   const tree = [{ id: 9, name: '特支', items: [] }];
   const html = categoryOptionsHtml(tree, 9);
   assert.ok(html.includes('<optgroup label="特支"><option value="9" selected>特支</option></optgroup>'));
-});
-
-test('往返防迴歸：填值→不修改→存回，金額必須完全不變', () => {
-  // 模擬「開啟編輯畫面(填 formatMasked 的文字)→使用者沒改→送出(parseAmountInput)」。
-  // 25000 會填成 '2,500.0'，順便驗證千分位逗號能被正確剝掉。
-  for (const real of [1, 50, 500, 1290, 25000, 99999, -500, -1250]) {
-    const shownInInput = formatMasked(real).text;
-    const sentBack = parseAmountInput(shownInInput).value;
-    assert.equal(sentBack, real, `真值 ${real} 往返後變成 ${sentBack}`);
-  }
-});
-
-test('往返防迴歸：所有整數都要能原封不動存回', () => {
-  for (let real = 1; real <= 20000; real += 1) {
-    const sentBack = parseAmountInput(formatMasked(real).text).value;
-    assert.equal(sentBack, real, `真值 ${real} 往返後變成 ${sentBack}`);
-  }
 });

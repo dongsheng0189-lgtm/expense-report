@@ -5,7 +5,6 @@ import { renderMonthReport } from './month_report.js';
 import { renderLearning } from './learning_pane.js';
 import { escapeHtml, isValidPin } from './admin_util.js';
 import { categoryOptionsHtml, parseAmountInput, lightLabel } from './expenses_util.js';
-import { formatMasked } from './amount_mask.js';
 import { openImageLightbox } from './lightbox.js';
 import { formatDateTimeTW } from './audit_util.js';
 import { wkConfirm, wkPrompt } from './wk_modal.js';
@@ -64,10 +63,14 @@ function errMsg(code) {
   return ERR_MSG[code] || '操作失敗，請重試';
 }
 
-/** 金額格式化：回 {text, negative}。負數要紅字。遮罩後（÷10）顯示。 */
+/** 金額格式化：回 {text, negative}。負數要紅字。 */
 export function fmtAmount(n) {
   if (n === null || n === undefined) return { text: '—', negative: false };
-  return formatMasked(n);
+  const num = Number(n);
+  return {
+    text: num.toLocaleString('en-US', { maximumFractionDigits: 2 }),
+    negative: num < 0,
+  };
 }
 
 /** 從 groups 算合計（後端也算，這支供前端即時篩選後重算用）。 */
@@ -343,7 +346,7 @@ export async function showReconcilePanel(identity) {
       <td><span class="wk-store-tag">${escapeHtml(e.store_code || e.store_name || '')}</span></td>
       <td>${editable ? `<select data-f="category">${categoryOptionsHtml(state.categories, e.category_id)}</select>` : escapeHtml(e.category_name || '')}</td>
       <td class="num${negative ? ' neg' : ''}">${editable
-        ? `<input value="${e.amount == null ? '' : formatMasked(e.amount).text}" inputmode="decimal" data-f="amount" class="wk-amt-input${negative ? ' neg' : ''}"${amountLocked ? ' disabled title="主管核准單金額不可改，請退回給主管"' : ''}>`
+        ? `<input value="${e.amount ?? ''}" inputmode="decimal" data-f="amount" class="wk-amt-input${negative ? ' neg' : ''}"${amountLocked ? ' disabled title="主管核准單金額不可改，請退回給主管"' : ''}>`
         : fmtAmount(e.amount).text}</td>
       <td><div class="wk-lamp-cell">${lightLabel(e.light)}<span class="wk-status">${escapeHtml(STATUS_LABEL[e.status] || e.status)}</span>${rejectInfo}${resubmitBadge}</div></td>
       <td class="rc-rowbtns">

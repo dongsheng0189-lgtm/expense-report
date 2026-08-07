@@ -2,7 +2,6 @@ import { escapeHtml } from './admin_util.js';
 import {
   lightLabel, parseAmountInput, categoryOptionsHtml,
 } from './expenses_util.js';
-import { formatMasked } from './amount_mask.js';
 import { formatDateTimeTW } from './audit_util.js';
 import { Camera } from './camera.js';
 import { openImageLightbox } from './lightbox.js';
@@ -97,7 +96,7 @@ function cardFor(e, tree, report) {
     </div>
     <div class="mb-field-row">
       <div class="mb-field"><select data-f="category"></select></div>
-      <div class="mb-field mb-f-amt"><input value="${e.amount == null ? '' : formatMasked(e.amount).text}" inputmode="decimal" data-f="amount" class="mb-amt${(e.amount ?? 0) < 0 ? ' neg' : ''}"></div>
+      <div class="mb-field mb-f-amt"><input value="${e.amount ?? ''}" inputmode="decimal" data-f="amount" class="mb-amt${(e.amount ?? 0) < 0 ? ' neg' : ''}"></div>
     </div>
     <div class="mb-field">
       <input value="${escapeHtml(e.note || '')}" maxlength="200" placeholder="備註（可留空）" data-f="note">
