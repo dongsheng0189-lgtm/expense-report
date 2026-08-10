@@ -1,4 +1,4 @@
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timezone, timedelta, date
 from flask import request, jsonify
 from app.extensions import db
 from app.models import Expense, Store, Handover, User, Category, AuditLog
@@ -150,6 +150,64 @@ def edit(eid):
         e.is_modified_by_manager = True
     db.session.commit()
     return jsonify(status="ok")
+
+
+@audit_bp.post("/manual-entry")
+@role_required("manager", "super_admin")
+def manual_entry():
+    """主管無單據建帳（例如計程車費沒收據）。與員工端 /expenses/no-receipt 的差別：
+    ①可指定帳務日（主管知道這筆該歸哪一天）②直接建成 submitted 進自己的待稽核清單
+    ③標記 is_manager_entry（員工複查區要排除）。
+    使用者要求主管自己再打勾確認一次，所以不預設成 audited；歸班一律等打勾之後才決定，
+    這裡不碰 handover_id / audited_at。"""
+    from app.expenses.logic import next_day_seq
+    from app.periods.service import get_or_create_period, is_period_closed
+    store_id, err = _scope_store_id(from_body=True)
+    if err:
+        return err
+    if store_id is None:
+        # 跨店角色沒帶店別會建出不屬於任何店的孤兒單（沒有任何清單看得到它）
+        return jsonify(status="error", message="store_id required"), 400
+
+    data = request.get_json(silent=True) or {}
+    try:
+        bd = date.fromisoformat((data.get("business_date") or "").strip())
+    except (AttributeError, ValueError):
+        return jsonify(status="error", message="business_date required"), 400
+    raw_summary = data.get("summary")
+    if raw_summary is not None and not isinstance(raw_summary, str):
+        # 非字串（int/list/dict）直接 .strip() 會 AttributeError → 500，一律當沒給合法摘要
+        return jsonify(status="error", message="summary_invalid"), 400
+    amount, err = parse_amount(data.get("amount"))
+    if err or amount is None:
+        return jsonify(status="error", message=err or "amount required"), 400
+    note, err = validate_note(data.get("note"))
+    if err:
+        return jsonify(status="error", message=err), 400
+
+    now = datetime.now(timezone.utc)
+    # 封月閘：看「所選帳務日本來所屬的期」，不做結班那套 roll-forward——主管挑了已封月的
+    # 日期就該被擋下來重挑（spec §2b），悄悄把它塞進下一期等於幫他改了歸屬。
+    period = get_or_create_period(bd)
+    if is_period_closed(period.id, now):
+        db.session.rollback()      # get_or_create_period 可能已 flush 出一個新期，不留下它
+        return jsonify(status="error", message="該期間已封月，請改歸到其他日期"), 400
+
+    e = Expense(
+        store_id=store_id, created_by=current_user().id, status="submitted",
+        created_at=now, submitted_at=now,
+        business_date=bd, day_seq=next_day_seq(store_id, bd),
+        period_id=period.id,
+        is_no_receipt=True, is_manager_entry=True, is_modified_by_user=True,
+        summary=(raw_summary or "").strip() or None,
+        category_id=_valid_category_id(data.get("category_id")),
+        amount=amount, amount_parse_ok=True,
+        no_receipt_reason=((data.get("reason") or "").strip() or None),
+        note=note,
+    )
+    db.session.add(e)
+    db.session.commit()
+    return jsonify(status="ok", id=e.id)
 
 
 @audit_bp.post("/<int:eid>/check")

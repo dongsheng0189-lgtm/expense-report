@@ -44,6 +44,9 @@ class Expense(db.Model):
 
     no_receipt_reason = db.Column(db.Text, nullable=True)
     is_no_receipt = db.Column(db.Boolean, nullable=False, default=False)
+    # 主管在稽核端自建的單。用明確欄位而非「看建立者角色」判斷——角色會變動，
+    # 先前發生過「會計角色改掉後自建單判斷跟著失準」的事故。員工複查區靠它排除。
+    is_manager_entry = db.Column(db.Boolean, nullable=False, default=False)
     doc_type_id = db.Column(db.Integer, db.ForeignKey("doc_types.id"), nullable=True)
 
     audited_by = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=True)
