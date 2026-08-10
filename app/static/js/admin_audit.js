@@ -4,7 +4,7 @@ import { escapeHtml } from './admin_util.js';
 import { categoryOptionsHtml, lightLabel, parseAmountInput } from './expenses_util.js';
 import {
   formatMoney, formatDateTimeTW, renderTrailRows, status_label, auditErrMsg, showResubmitTag,
-  todayTW, buildManualEntryPayload, manualEntryErrMsg,
+  todayTW, wireManualEntrySubmit,
 } from './audit_util.js';
 import { openImageLightbox } from './lightbox.js';
 import { wkConfirm } from './wk_modal.js';
@@ -275,27 +275,23 @@ function wireManualEntry(body, sid, tree) {
     if (box.dataset.open === '1') { box.innerHTML = ''; box.dataset.open = ''; return; }
     box.dataset.open = '1';
     box.innerHTML = manualEntryFormHtml(tree);
-    const err = box.querySelector('#au-m-err');
-    box.querySelector('#au-m-cancel').addEventListener('click', () => { box.innerHTML = ''; box.dataset.open = ''; });
-    box.querySelector('#au-m-submit').addEventListener('click', async () => {
-      err.textContent = '';
-      const result = buildManualEntryPayload({
-        businessDate: box.querySelector('#au-m-date').value,
-        amount: box.querySelector('#au-m-amount').value,
-        summary: box.querySelector('#au-m-summary').value,
-        categoryId: box.querySelector('#au-m-cat').value,
-        reason: box.querySelector('#au-m-reason').value,
-        note: box.querySelector('#au-m-note').value,
-      });
-      if (!result.ok) { err.textContent = result.error; return; }
-      try {
-        const { status, data } = await api.managerManualEntry(result.body);
-        if (status === 200) {
-          await renderPending(body, sid);
-        } else {
-          err.textContent = manualEntryErrMsg(status, data, '新增失敗，請重試');
-        }
-      } catch { err.textContent = '新增失敗，請重試'; }
+    // 取消/送出的控制流程與手機版逐字相同，共用 audit_util.js 的 wireManualEntrySubmit；
+    // 這裡只傳「桌面版查到的欄位元素」跟「桌面版的重載方式」兩件因平台而異的東西。
+    wireManualEntrySubmit({
+      box,
+      fields: {
+        businessDate: box.querySelector('#au-m-date'),
+        amount: box.querySelector('#au-m-amount'),
+        summary: box.querySelector('#au-m-summary'),
+        categoryId: box.querySelector('#au-m-cat'),
+        reason: box.querySelector('#au-m-reason'),
+        note: box.querySelector('#au-m-note'),
+      },
+      submitBtn: box.querySelector('#au-m-submit'),
+      cancelBtn: box.querySelector('#au-m-cancel'),
+      errEl: box.querySelector('#au-m-err'),
+      api,
+      onDone: () => renderPending(body, sid),
     });
   });
 }

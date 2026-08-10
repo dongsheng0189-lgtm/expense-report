@@ -141,3 +141,38 @@ export function manualEntryErrMsg(status, data, fallback) {
   if (status === 400 && msg) return MANUAL_ENTRY_ERR_MSGS[msg] || msg;
   return fallback;
 }
+
+// 無單據建帳表單的「取消／送出」接線（code review 修正，Task 6）：桌面 admin_audit.js
+// 與手機 manager_audit_mobile.js 的 wireManualEntry 裡，取消鈕收合、送出鈕讀六欄位→組
+// payload→打 API→200 判斷→錯誤訊息→try/catch 通用文案，這段控制流程逐字重複，兩邊只有
+// 「查到的欄位元素長怎樣」（id 前綴不同）跟「送出成功後怎麼重載清單」（reload 參數個數不同）
+// 有差，所以把「已經 querySelector 好的元素」與「reload callback」當參數傳進來，控制流程
+// 只寫這一份——之後要改送出後行為或加防連點，改一處就好，不會有兩邊漏改的問題。
+// 開合鈕本身（au-manual-open/mb-au-manual-open 那顆按鈕的開合切換）不在這支管，因為兩邊
+// 的開合按鈕/容器 id 本來就各自獨立宣告，硬併只會多繞一層。
+// box：已塞入 manualEntryFormHtml() 的表單容器（cancel 時要清空它)；
+// fields：{ businessDate, amount, summary, categoryId, reason, note } 六個 input/select 元素；
+// api：呼叫端的 admin_api.js api 物件；onDone：送出成功（200）後呼叫，通常是收尾重載清單。
+export function wireManualEntrySubmit({ box, fields, submitBtn, cancelBtn, errEl, api, onDone }) {
+  cancelBtn.addEventListener('click', () => { box.innerHTML = ''; box.dataset.open = ''; });
+  submitBtn.addEventListener('click', async () => {
+    errEl.textContent = '';
+    const result = buildManualEntryPayload({
+      businessDate: fields.businessDate.value,
+      amount: fields.amount.value,
+      summary: fields.summary.value,
+      categoryId: fields.categoryId.value,
+      reason: fields.reason.value,
+      note: fields.note.value,
+    });
+    if (!result.ok) { errEl.textContent = result.error; return; }
+    try {
+      const { status, data } = await api.managerManualEntry(result.body);
+      if (status === 200) {
+        await onDone();
+      } else {
+        errEl.textContent = manualEntryErrMsg(status, data, '新增失敗，請重試');
+      }
+    } catch { errEl.textContent = '新增失敗，請重試'; }
+  });
+}

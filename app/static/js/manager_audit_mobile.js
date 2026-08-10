@@ -7,7 +7,7 @@ import { escapeHtml } from './admin_util.js';
 import { categoryOptionsHtml, lightLabel, parseAmountInput } from './expenses_util.js';
 import {
   formatMoney, formatDateTimeTW, status_label, renderTrailRows, auditErrMsg, showResubmitTag,
-  todayTW, buildManualEntryPayload, manualEntryErrMsg,
+  todayTW, wireManualEntrySubmit,
 } from './audit_util.js';
 import { openImageLightbox } from './lightbox.js';
 import { wkConfirm } from './wk_modal.js';
@@ -149,27 +149,24 @@ function wireManualEntry(body, onSubtotalChange, sid, tree) {
     if (box.dataset.open === '1') { box.innerHTML = ''; box.dataset.open = ''; return; }
     box.dataset.open = '1';
     box.innerHTML = manualEntryFormHtml(tree);
-    const err = box.querySelector('#mb-m-err');
-    box.querySelector('#mb-m-cancel').addEventListener('click', () => { box.innerHTML = ''; box.dataset.open = ''; });
-    box.querySelector('#mb-m-submit').addEventListener('click', async () => {
-      err.textContent = '';
-      const result = buildManualEntryPayload({
-        businessDate: box.querySelector('#mb-m-date').value,
-        amount: box.querySelector('#mb-m-amount').value,
-        summary: box.querySelector('#mb-m-summary').value,
-        categoryId: box.querySelector('#mb-m-cat').value,
-        reason: box.querySelector('#mb-m-reason').value,
-        note: box.querySelector('#mb-m-note').value,
-      });
-      if (!result.ok) { err.textContent = result.error; return; }
-      try {
-        const { status, data } = await api.managerManualEntry(result.body);
-        if (status === 200) {
-          await renderPending(body, onSubtotalChange, sid, false);
-        } else {
-          err.textContent = manualEntryErrMsg(status, data, '新增失敗，請重試');
-        }
-      } catch { err.textContent = '新增失敗，請重試'; }
+    // 取消/送出的控制流程與桌面版逐字相同，共用 audit_util.js 的 wireManualEntrySubmit；
+    // 這裡只傳「手機版查到的欄位元素」跟「手機版的重載方式（多帶 onSubtotalChange/readOnly）」
+    // 兩件因平台而異的東西。
+    wireManualEntrySubmit({
+      box,
+      fields: {
+        businessDate: box.querySelector('#mb-m-date'),
+        amount: box.querySelector('#mb-m-amount'),
+        summary: box.querySelector('#mb-m-summary'),
+        categoryId: box.querySelector('#mb-m-cat'),
+        reason: box.querySelector('#mb-m-reason'),
+        note: box.querySelector('#mb-m-note'),
+      },
+      submitBtn: box.querySelector('#mb-m-submit'),
+      cancelBtn: box.querySelector('#mb-m-cancel'),
+      errEl: box.querySelector('#mb-m-err'),
+      api,
+      onDone: () => renderPending(body, onSubtotalChange, sid, false),
     });
   });
 }
