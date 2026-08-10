@@ -39,12 +39,22 @@ function esc(s) {
 // 後端 /expenses/categories 回傳的已是扁平清單 [{id, name}]（已排序、已過濾隱藏與
 // 會計專用項），這裡直接平鋪、不再分組——項目太多時大類分組反而讓常用的難找。
 // 首列固定「未分類」空值 option；selectedId 對應的 option 加 selected。
-export function categoryOptionsHtml(list, selectedId) {
+// selectedId 不在 list 裡（舊單用的分類已被隱藏，或該分類被停用）時補一個 selected
+// 的 option：否則瀏覽器會顯示第一個 option「未分類」，使用者看到錯的分類，而稽核端的
+// 打勾會把當下 select 的值原封送回 → 原本的 category_id 被靜默寫成 null。
+// selectedName 通常帶 e.category_name（後端不分 active/隱藏都解得出名稱）。
+export function categoryOptionsHtml(list, selectedId, selectedName) {
   let html = '<option value="">未分類</option>';
+  let found = false;
   (list || []).forEach((c) => {
-    const sel = String(c.id) === String(selectedId) ? ' selected' : '';
-    html += `<option value="${c.id}"${sel}>${esc(c.name)}</option>`;
+    const isSel = String(c.id) === String(selectedId);
+    if (isSel) found = true;
+    html += `<option value="${c.id}"${isSel ? ' selected' : ''}>${esc(c.name)}</option>`;
   });
+  if (!found && selectedId !== null && selectedId !== undefined && selectedId !== '') {
+    const label = selectedName ? `${esc(selectedName)}（已停用）` : '（已停用分類）';
+    html += `<option value="${esc(selectedId)}" selected>${label}</option>`;
+  }
   return html;
 }
 

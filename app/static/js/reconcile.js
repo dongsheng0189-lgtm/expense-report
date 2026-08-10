@@ -333,7 +333,8 @@ export async function showReconcilePanel(identity) {
         <div class="wk-doc-meta"><span class="wk-doc-summary">${escapeHtml(e.summary || '')}${e.is_no_receipt ? ' <span class="au-mod">無單據</span>' : ''}</span>
           <span class="wk-doc-sub">${meta}</span></div></div></td>
       <td><span class="wk-store-tag">${escapeHtml(e.store_code || e.store_name || '')}</span></td>
-      <td>${editable ? `<select data-f="category">${categoryOptionsHtml(state.categories, e.category_id)}</select>` : escapeHtml(e.category_name || '')}</td>
+      <!-- 帶 category_name：分類若不在選單裡（已停用）補一個 selected option，別讓下拉顯示成「未分類」 -->
+      <td>${editable ? `<select data-f="category">${categoryOptionsHtml(state.categories, e.category_id, e.category_name)}</select>` : escapeHtml(e.category_name || '')}</td>
       <td class="num${negative ? ' neg' : ''}">${editable
         ? `<input value="${e.amount ?? ''}" inputmode="decimal" data-f="amount" class="wk-amt-input${negative ? ' neg' : ''}"${amountLocked ? ' disabled title="主管核准單金額不可改，請退回給主管"' : ''}>`
         : fmtAmount(e.amount).text}</td>

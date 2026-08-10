@@ -121,7 +121,9 @@ function cardFor(e, cats, report) {
   let inflight = Promise.resolve();
 
   const catSelect = card.querySelector('[data-f="category"]');
-  catSelect.innerHTML = categoryOptionsHtml(cats, e.category_id);
+  // 第三參數帶名稱（暫存區的 payload 沒有 category_name，通常是 undefined）：分類萬一
+  // 不在選單裡也會補一個 selected option 保住原 id，不會靜默落到「未分類」再存回去
+  catSelect.innerHTML = categoryOptionsHtml(cats, e.category_id, e.category_name);
   catSelect.addEventListener('change', () => {
     setErr('');
     const categoryId = catSelect.value === '' ? null : Number(catSelect.value);

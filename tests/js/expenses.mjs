@@ -61,6 +61,34 @@ test('categoryOptionsHtml 空清單仍有 未分類', () => {
   assert.equal(categoryOptionsHtml(null, null), '<option value="">未分類</option>');
 });
 
+// selectedId 不在清單裡（該分類已被隱藏/停用）時要補一個 selected 的 option：
+// 否則瀏覽器顯示第一個 option「未分類」，使用者看到的分類是錯的，主管一打勾
+// 就把原本的 category_id 寫成 null（歷程還會記成「有人改了分類」）。
+test('categoryOptionsHtml 選中的分類不在清單裡時補一個 selected option', () => {
+  const html = categoryOptionsHtml([{ id: 1, name: '食材' }], 7, '中廚修繕費');
+  assert.ok(html.includes('<option value="7" selected>中廚修繕費（已停用）</option>'));
+  assert.doesNotMatch(html, /<option value="" selected>/);   // 不能落到「未分類」
+});
+
+test('categoryOptionsHtml 補的 option 沒有名稱時仍保住原值', () => {
+  const html = categoryOptionsHtml([{ id: 1, name: '食材' }], 7);
+  assert.ok(html.includes('<option value="7" selected>（已停用分類）</option>'));
+});
+
+test('categoryOptionsHtml 未分類/清單內的選中值不會補 option', () => {
+  assert.equal(categoryOptionsHtml([{ id: 1, name: '食材' }], null),
+    '<option value="">未分類</option><option value="1">食材</option>');
+  assert.equal(categoryOptionsHtml([{ id: 1, name: '食材' }], ''),
+    '<option value="">未分類</option><option value="1">食材</option>');
+  assert.equal(categoryOptionsHtml([{ id: 1, name: '食材' }], 1),
+    '<option value="">未分類</option><option value="1" selected>食材</option>');
+});
+
+test('categoryOptionsHtml 補的 option 名稱有 escape', () => {
+  const html = categoryOptionsHtml([], 7, '<b>擋退招/補客</b>');
+  assert.ok(html.includes('<option value="7" selected>&lt;b&gt;擋退招/補客&lt;/b&gt;（已停用）</option>'));
+});
+
 test('categoryOptionsHtml 分類名稱有 escape', () => {
   const html = categoryOptionsHtml([{ id: 1, name: '<b>擋退招/補客</b>' }], null);
   assert.ok(html.includes('&lt;b&gt;擋退招/補客&lt;/b&gt;'));

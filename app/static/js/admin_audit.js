@@ -343,7 +343,9 @@ function rowHtml(e, cats, readOnly = false) {
     : `<input value="${escapeHtml(e.summary || '')}" placeholder="摘要" data-f="summary" class="wk-input">`;
   const catCell = readOnly
     ? escapeHtml(e.category_name || '未分類')
-    : `<select data-f="category">${categoryOptionsHtml(cats, e.category_id)}</select>${lastModTag(e, 'category')}`;
+    // 帶 category_name：舊單的分類若已從選單隱藏，補一個 selected option 保住原值，
+    // 否則打勾會把 category_id 寫成 null（打勾是連 amount/note/summary 一起送回的）
+    : `<select data-f="category">${categoryOptionsHtml(cats, e.category_id, e.category_name)}</select>${lastModTag(e, 'category')}`;
   const amtCell = readOnly
     ? (e.amount == null ? '' : formatMoney(e.amount))
     : `<input value="${e.amount ?? ''}" inputmode="decimal" data-f="amount" class="wk-input">`;

@@ -315,31 +315,54 @@ def no_receipt():
     return jsonify(status="ok", id=e.id)
 
 
+def _menu_order_key(rows):
+    """扁平選單的排序鍵：CATEGORY_ORDER 裡的照指定索引排最前面，其餘回到 CATEGORY_DATA
+    的宣告順序＝(所屬大類的 sort, 在大類內的 sort)。
+
+    不能直接用 Category.sort 排：它存的是「在自己大類底下的第幾個」（每個大類從 0 重數），
+    不是全域順序。扁平化後拿它排，尾段會變成「所有大類的第 0 個子項、再所有第 1 個…」的
+    跨大類交錯，而使用者要的是「分類群組內聚」的原順序（spec 第 4 項列舉的 36 項）。
+
+    末尾補 r.id 讓鍵完全唯一：相等鍵在 Postgres（prod）沒有任何順序保證，SQLite（dev）
+    照 rowid 穩定回來會給出假的安全感，線上尾段順序可能與本機不同、也可能隨資料更動而變。
+    """
+    from app.seeds.categories_data import CATEGORY_ORDER
+    order = {name: i for i, name in enumerate(CATEGORY_ORDER)}
+    sort_by_id = {r.id: r.sort for r in rows}
+
+    def key(r):
+        # 無子項的 level-1（如「特支」）用自己的 sort 當大類序，並排在該大類位置的最前面
+        group = sort_by_id.get(r.parent_id, r.sort) if r.level == 2 else r.sort
+        within = r.sort if r.level == 2 else -1
+        return (order.get(r.name, len(order)), group, within, r.id)
+    return key
+
+
 @expense_bp.get("/categories")
 def categories():
     """分類選單。回傳扁平清單——使用者要求拿掉大類分組、只留可選的細項，常用的排最前面
     （選項太多、常用的埋在下面）。大類仍留在資料庫（parent_id 不動），月報表照樣按大類分組。
     排序與隱藏純程式碼處理，不寫入資料庫任何欄位。"""
     from app.seeds.categories_data import (
-        ACCOUNTANT_ONLY_CATEGORIES, CATEGORY_ORDER, HIDDEN_CATEGORIES)
+        ACCOUNTANT_ONLY_CATEGORIES, HIDDEN_CATEGORIES)
     user = current_user()
     if user is None:
         return jsonify(status="error", message="unauthenticated"), 401
-    rows = Category.query.filter_by(active=True).order_by(Category.sort).all()
+    rows = Category.query.filter_by(active=True).all()
     # 可選項＝細項，加上「沒有子項的大類」（如「特支」，它要能被直接選）。
     # has_child 用過濾前的 rows 算：某大類的子項全被隱藏時，它不該因此變成可選項。
     has_child = {r.parent_id for r in rows if r.level == 2}
     sel = [r for r in rows if r.level == 2 or (r.level == 1 and r.id not in has_child)]
-    sel = [r for r in sel if r.name not in HIDDEN_CATEGORIES]
-    # 「神秘彩金」「公關費」只有會計會用：員工拍單、主管稽核、會計核銷都共用這支
-    # /expenses/categories，這裡單點過濾即涵蓋全部非會計端。不刪分類、不動 migration，
-    # 純角色過濾（spec 2026-07-31-accountant-reconcile-adjustments-design.md 問題③）。
+    # 「神秘彩金」「公關費」只有會計會用；隱藏 4 項也只對員工/主管隱藏——2026-08-10
+    # 使用者裁決「會計要全部看到帳務跟分類」：會計要能用這些分類補登舊帳、也要能在核銷頁
+    # 把舊單改回去。員工拍單、主管稽核、會計核銷都共用這支 /expenses/categories，這裡
+    # 單點過濾即涵蓋全部非會計端。不刪分類、不動 migration，純角色過濾
+    # （spec 2026-07-31-accountant-reconcile-adjustments-design.md 問題③ +
+    #   spec 2026-08-07-audit-and-category-adjustments-design.md 第 4 項）。
     if user.role != "accountant":
-        sel = [r for r in sel if r.name not in ACCOUNTANT_ONLY_CATEGORIES]
-    # stable sort：在 CATEGORY_ORDER 裡的照指定順序排前面，其餘維持上面 order_by(sort)
-    # 的原始順序接在後面（所以日後新增分類會自動排到後面，不必回來改清單）。
-    order = {name: i for i, name in enumerate(CATEGORY_ORDER)}
-    sel.sort(key=lambda r: order.get(r.name, len(order)))
+        excluded = ACCOUNTANT_ONLY_CATEGORIES | HIDDEN_CATEGORIES
+        sel = [r for r in sel if r.name not in excluded]
+    sel.sort(key=_menu_order_key(rows))
     return jsonify(status="ok", categories=[{"id": r.id, "name": r.name} for r in sel])
 
 

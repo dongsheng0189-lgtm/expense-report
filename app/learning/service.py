@@ -71,7 +71,14 @@ def override_category(items, gemini_category_id):
     否則回 gemini_category_id 原值。"""
     if not isinstance(items, list):
         return gemini_category_id
-    active_ids = {c.id for c in Category.query.filter_by(active=True).all()}
+    # 只認員工選單上選得到的分類：舊釘選/統計仍可能指向「已隱藏」或「會計專用」的分類，
+    # 覆蓋進新單會讓分類欄出現一個選不到的值，主管一打勾就被靜默清成 null。
+    # 與 categories()／gemini.py 共用同一組常數，不另建第二份清單。
+    from app.seeds.categories_data import (
+        ACCOUNTANT_ONLY_CATEGORIES, HIDDEN_CATEGORIES)
+    excluded = ACCOUNTANT_ONLY_CATEGORIES | HIDDEN_CATEGORIES
+    active_ids = {c.id for c in Category.query.filter_by(active=True).all()
+                  if c.name not in excluded}
     hits = []  # (is_pinned, count, category_id)
     for it in items:
         kw = normalize_keyword(it)

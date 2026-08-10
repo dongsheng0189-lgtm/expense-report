@@ -47,6 +47,34 @@ def test_override_pin_wins_over_count(app):
         assert service.override_category(["牛肉", "青菜"], c) == b
 
 
+def _named_cat(name):
+    c = Category(name=name, level=2, sort=0)
+    db.session.add(c); db.session.commit()
+    return c.id
+
+
+def test_override_skips_hidden_categories(app):
+    """舊釘選不能把新單分到員工選單上沒有的分類（隱藏 4 項）——那會讓分類欄出現
+    選不到的值，主管一打勾就被靜默清成 null。與 categories()/gemini.py 共用同一組常數。"""
+    with app.app_context():
+        a = _cats()[0]
+        hidden = _named_cat("中廚修繕費")
+        db.session.add(KeywordCategoryStat(
+            keyword="修水管", category_id=hidden, count=0, pinned=True))
+        db.session.commit()
+        assert service.override_category(["修水管"], a) == a
+
+
+def test_override_skips_accountant_only_categories(app):
+    """同理，「神秘彩金」「公關費」只有會計選得到，AI/學習都不該把新單丟進去。"""
+    with app.app_context():
+        a = _cats()[0]
+        secret = _named_cat("神秘彩金")
+        db.session.add(KeywordCategoryStat(keyword="彩金", category_id=secret, count=7))
+        db.session.commit()
+        assert service.override_category(["彩金"], a) == a
+
+
 def test_override_skips_inactive_category(app):
     with app.app_context():
         a, _, x = _cats()

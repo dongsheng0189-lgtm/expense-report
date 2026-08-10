@@ -151,12 +151,13 @@ def test_categories_hidden_are_filtered(app):
         assert n not in names
 
 
-def test_categories_hidden_also_filtered_for_accountant(app):
-    """隱藏 4 項是「不再使用」，會計端也不該再選到（只有歷史單據看得到名稱）。"""
+def test_categories_hidden_visible_for_accountant(app):
+    """2026-08-10 使用者裁決「會計要全部看到帳務跟分類」：隱藏只對員工/主管生效。
+    會計要能用這 4 項補登舊帳、也要能在核銷頁把舊單改回這 4 項。"""
     ids = _seed_full(app)
     names = _names(app, ids["accountant_id"], with_device=False)
     for n in ("中廚修繕費", "擋退招/補客", "年終獎金", "激勵獎金"):
-        assert n not in names
+        assert n in names
 
 
 def test_categories_order_follows_constant(app):
@@ -168,13 +169,71 @@ def test_categories_order_follows_constant(app):
     assert names[:len(want)] == want
 
 
-def test_unlisted_categories_keep_original_order(app):
-    """不在 CATEGORY_ORDER 裡的維持資料庫原本順序接在後面——日後新增分類不必改清單。"""
+# spec 2026-08-07-audit-and-category-adjustments-design.md:109 逐字列舉的「其餘 36 項」。
+# 它等於 CATEGORY_DATA 的宣告順序（大類序 × 大類內序）＝「分類群組內聚」的原順序。
+SPEC_TAIL = [
+    "薪資提存", "津貼", "留停員工薪資",
+    "房租", "停車場租金", "車位租金", "管理費",
+    "視訊費", "房屋租賃稅",
+    "勞退金", "公共安全申報", "消防安檢申報", "公共意外險", "產物險", "其他保險費",
+    "現場獎", "會員禮品", "會員活動",
+    "其他機台維修費", "掛畫維修",
+    "食材", "中廚食材", "中廚物料", "中廚禮品", "中廚茶葉", "中廚雜項支出",
+    "廣告費", "簡訊費", "美工製作費",
+    "神秘彩金", "代書帳務費", "律師顧問費", "裝修工程費", "團康費用", "公益活動", "公關費",
+]
+
+
+def _declaration_order():
+    """CATEGORY_DATA 的宣告順序攤平（無子項的大類就是它自己，如「特支」）。"""
+    from app.seeds.categories_data import CATEGORY_DATA
+    out = []
+    for top, items in CATEGORY_DATA.items():
+        if not items:
+            out.append(top)
+        out.extend(items)
+    return out
+
+
+def test_spec_tail_equals_declaration_order():
+    """先釘住前提：spec 列舉的 36 項就是 CATEGORY_DATA 的宣告順序（扣掉常用 34 與隱藏 4）。
+    這條在 CATEGORY_DATA 被改動時會先響，避免下面兩條的預期值悄悄失去依據。"""
     from app.seeds.categories_data import CATEGORY_ORDER, HIDDEN_CATEGORIES
+    skip = set(CATEGORY_ORDER) | HIDDEN_CATEGORIES
+    assert SPEC_TAIL == [n for n in _declaration_order() if n not in skip]
+
+
+def test_unlisted_categories_keep_declaration_order(app):
+    """不在 CATEGORY_ORDER 裡的，照 CATEGORY_DATA 的宣告順序（大類內聚）接在後面。
+    不能只靠 order_by(Category.sort)：sort 是「在自己大類底下的第幾個」，扁平化後直接
+    拿來排會變成跨大類交錯（所有大類的第 0 個、再所有第 1 個…）。整段比對才抓得到。"""
+    from app.seeds.categories_data import (
+        ACCOUNTANT_ONLY_CATEGORIES, CATEGORY_ORDER, HIDDEN_CATEGORIES)
     ids = _seed_full(app)
     names = _names(app, ids["employee_id"])
     tail = names[len([n for n in CATEGORY_ORDER if n not in HIDDEN_CATEGORIES]):]
-    assert tail.index("薪資提存") < tail.index("津貼")   # 原始相對順序不變
+    assert tail == [n for n in SPEC_TAIL if n not in ACCOUNTANT_ONLY_CATEGORIES]
+
+
+def test_unlisted_categories_keep_declaration_order_for_accountant(app):
+    """會計看得到全部，隱藏 4 項也要落在宣告順序的原位（不是被推到最後）。"""
+    from app.seeds.categories_data import CATEGORY_ORDER
+    ids = _seed_full(app)
+    names = _names(app, ids["accountant_id"], with_device=False)
+    tail = names[len(CATEGORY_ORDER):]
+    assert tail == [n for n in _declaration_order() if n not in set(CATEGORY_ORDER)]
+
+
+def test_menu_sort_key_is_unique_without_id_tiebreak(app):
+    """排序鍵在補上 id 之前就必須唯一：相等鍵在 Postgres（prod）沒有任何順序保證，
+    SQLite 照 rowid 回來會給出假的安全感，線上尾段順序可能與本機不同。"""
+    from app.expenses.routes import _menu_order_key
+    _seed_full(app)
+    with app.app_context():
+        rows = Category.query.filter_by(active=True).all()
+        key = _menu_order_key(rows)
+        keys = [key(r)[:-1] for r in rows]      # 去掉最後的 id tiebreaker
+        assert len(set(keys)) == len(keys)
 
 
 def test_accountant_only_still_filtered_after_flatten(app):
@@ -197,10 +256,10 @@ def test_categories_endpoint_writes_nothing_to_db(app):
 
 
 def test_categories_count_matches_spec(app):
-    """spec 明列：可選 74 項 − 隱藏 4 = 會計 70 項，員工再少「神秘彩金/公關費」= 68 項。
-    鎖住總數才抓得到「濾太多」或「濾太少」。"""
+    """spec 明列：可選共 74 項。會計不濾任何分類 → 74；員工/主管濾掉隱藏 4 項與
+    「神秘彩金/公關費」→ 74 − 4 − 2 = 68。鎖住總數才抓得到「濾太多」或「濾太少」。"""
     ids = _seed_full(app)
-    assert len(_names(app, ids["accountant_id"], with_device=False)) == 70
+    assert len(_names(app, ids["accountant_id"], with_device=False)) == 74
     assert len(_names(app, ids["employee_id"])) == 68
 
 

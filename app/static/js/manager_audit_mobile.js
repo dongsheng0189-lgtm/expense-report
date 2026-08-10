@@ -188,7 +188,8 @@ function cardHtml(e, cats, readOnly = false) {
     </div>`
     : `<div class="mb-au-fields">
       <div class="mb-au-field full"><label>摘要${noReceiptTag}</label><input data-f="summary" placeholder="摘要" value="${escapeHtml(e.summary || '')}"></div>
-      <div class="mb-au-field"><label>分類</label><select data-f="category">${categoryOptionsHtml(cats, e.category_id)}</select></div>
+      <!-- 帶 category_name：舊單的分類已被隱藏時補一個 selected option，否則打勾會把它清成 null -->
+      <div class="mb-au-field"><label>分類</label><select data-f="category">${categoryOptionsHtml(cats, e.category_id, e.category_name)}</select></div>
       <div class="mb-au-field"><label>金額${mgrEdit}</label><input class="amt num" inputmode="decimal" data-f="amount" value="${e.amount ?? ''}"></div>
       <div class="mb-au-field full"><label>備註</label><input data-f="note" maxlength="200" placeholder="備註（可留空）" value="${escapeHtml(e.note || '')}"></div>
     </div>`;
