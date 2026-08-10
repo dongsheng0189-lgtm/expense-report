@@ -176,6 +176,34 @@ def test_manager_entry_requires_valid_business_date_and_amount(app):
         assert Expense.query.count() == 0
 
 
+def test_manager_entry_rejects_future_business_date(app):
+    """未來的帳務日要擋在後端。前端 <input type="date"> 的 max 只影響 :invalid 與日期
+    選擇器 UI，本專案用 <button type="button"> + click handler 送出、沒有 form validation，
+    桌面 Chrome 直接鍵入年份就能超過 max。放行的後果不只是多一張單：get_or_create_period
+    會憑空生出一列未來期別，永久留在會計的月結管理與月報表下拉裡，且沒有任何 UI 刪得掉。"""
+    _, mgr_id, _, _ = _seed(app)
+    with app.app_context():
+        before = AccountingPeriod.query.count()
+    c = _client(app, mgr_id)
+    bd = _tw_today() + timedelta(days=365)
+    r = c.post("/audit/manual-entry",
+               json={"business_date": bd.isoformat(), "amount": "500", "summary": "計程車"})
+    assert r.status_code == 400
+    assert r.get_json()["message"] == "business_date_future"
+    with app.app_context():
+        assert Expense.query.count() == 0
+        assert AccountingPeriod.query.count() == before, "不可留下憑空生出的未來期別"
+
+
+def test_manager_entry_allows_today_tw(app):
+    """邊界：台灣今天仍要建得起來（別把上界擋過頭，UTC 判斷會在台灣凌晨誤殺今天）。"""
+    _, mgr_id, _, _ = _seed(app)
+    c = _client(app, mgr_id)
+    r = c.post("/audit/manual-entry",
+               json={"business_date": _tw_today().isoformat(), "amount": "500"})
+    assert r.status_code == 200, r.get_json()
+
+
 # ---- Task 5：主管建的回溯單打勾後補掛到已結的班 ----------------------------
 
 def _closed_at_on(tw_day, hour):

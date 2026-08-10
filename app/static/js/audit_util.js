@@ -128,6 +128,8 @@ export function buildManualEntryPayload(fields) {
 // 呼叫端給的 fallback。
 const MANUAL_ENTRY_ERR_MSGS = {
   'business_date required': '請選擇帳務日',
+  // 後端才是未來日期的真守門（input 的 max 只管 UI），所以這條錯誤碼一定要有中文對照
+  business_date_future: '帳務日不能選未來日期',
   'store_id required': '店別未設定，請重新整理再試',
   'amount required': '請輸入金額',
   amount_invalid: '金額格式不正確',

@@ -327,13 +327,16 @@ export async function showReconcilePanel(identity) {
     const meta = `${escapeHtml(e.doc_no || `#${e.id}`)} · ${escapeHtml(e.created_by_name || '')}`;
     const rejectInfo = (e.status === 'rejected' && e.reject_reason) ? `<div class="rc-reject-reason">${escapeHtml(e.reject_reason)}</div>` : '';
     const resubmitBadge = showResubmitBadge(e) ? `<div class="rc-resubmit">🔄 主管已重送 ${escapeHtml(formatDateTimeTW(e.resubmitted_at))}</div>` : '';
+    // categoryOptionsHtml 第三參數帶 category_name：分類若不在選單裡（已停用/已隱藏）就補一個
+    // selected option，別讓下拉顯示成「未分類」再把原值存回去。
+    // 註解一定要留在 template literal 外——寫成 <!-- --> 會連同內部邏輯說明渲染進客戶端 DOM，
+    // 與本 App 對外偽裝成計算機的定位直接相衝。
     return `<tr data-id="${e.id}" data-status="${e.status}">
       <td class="wk-rc-sel">${canApprove ? '<input type="checkbox" class="rc-sel">' : ''}</td>
       <td><div class="wk-doc-cell">${thumb}
         <div class="wk-doc-meta"><span class="wk-doc-summary">${escapeHtml(e.summary || '')}${e.is_no_receipt ? ' <span class="au-mod">無單據</span>' : ''}</span>
           <span class="wk-doc-sub">${meta}</span></div></div></td>
       <td><span class="wk-store-tag">${escapeHtml(e.store_code || e.store_name || '')}</span></td>
-      <!-- 帶 category_name：分類若不在選單裡（已停用）補一個 selected option，別讓下拉顯示成「未分類」 -->
       <td>${editable ? `<select data-f="category">${categoryOptionsHtml(state.categories, e.category_id, e.category_name)}</select>` : escapeHtml(e.category_name || '')}</td>
       <td class="num${negative ? ' neg' : ''}">${editable
         ? `<input value="${e.amount ?? ''}" inputmode="decimal" data-f="amount" class="wk-amt-input${negative ? ' neg' : ''}"${amountLocked ? ' disabled title="主管核准單金額不可改，請退回給主管"' : ''}>`

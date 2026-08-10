@@ -26,10 +26,18 @@ def _client(app, user_id):
 
 def _mk(sid, uid, status, amt, submitted_at, handover_id=None, day_seq=1,
         category_id=None, image_key=None):
-    return Expense(store_id=sid, created_by=uid, status=status,
-                   created_at=datetime.now(timezone.utc), submitted_at=submitted_at,
-                   amount=Decimal(str(amt)), handover_id=handover_id, day_seq=day_seq,
-                   category_id=category_id, image_key=image_key)
+    """門市單據的測試替身。status 落在 CHECKED_STATUSES 時一律補上 audited_at：
+    真實資料只有 /audit/<id>/check 能把門市單推進這些狀態，而它必定蓋 audited_at
+    （reconciled 要先 audited；reject 也自帶 audited_at IS NOT NULL 的守門）。
+    唯一沒有 audited_at 的 reconciled 是會計自建的補帳單，那種單要用真端點建才有意義。"""
+    e = Expense(store_id=sid, created_by=uid, status=status,
+                created_at=datetime.now(timezone.utc), submitted_at=submitted_at,
+                amount=Decimal(str(amt)), handover_id=handover_id, day_seq=day_seq,
+                category_id=category_id, image_key=image_key)
+    if status in Expense.CHECKED_STATUSES:
+        e.audited_by = uid
+        e.audited_at = submitted_at or datetime.now(timezone.utc)
+    return e
 
 
 def test_lists_store_wide_submitted_and_audited(app):
@@ -219,6 +227,44 @@ def test_still_listed_after_accountant_rejects_before_handover(app):
     assert [x["id"] for x in body["expenses"]] == [eid]
     assert "reject_reason" not in body["expenses"][0]
     assert "status" not in body["expenses"][0]
+
+
+def test_excludes_accountant_manual_entry(app):
+    """會計自建的補帳單（POST /reconcile/manual，補登舊帳用）不可出現在員工複查區。
+
+    它剛好符合「本店 + 非主管自建 + reconciled + handover_id 空」的每一個條件，但那筆錢
+    不是這一班的現金，員工拿它對帳永遠對不平；而且複查區白名單含 note，會計寫的備註會
+    一起外流（年終獎金/薪資這類 ACCOUNTANT_ONLY_CATEGORIES 存在的理由就是不讓門市看到）。
+    判別依據沿用主管端三處既有寫法：audited_at IS NOT NULL＝真的經過主管打勾。"""
+    r2mod._mock_singleton = None
+    sid, uid, uid2 = _seed(app)
+    with app.app_context():
+        acct = User(name="會計", role="accountant"); acct.set_password("0000")
+        db.session.add(acct); db.session.commit()
+        acct_id = acct.id
+        now = datetime.now(timezone.utc)
+        # 員工自己的、同店同事的、主管已打勾的（audited_at 有值）都該看得見
+        own = _mk(sid, uid, "submitted", 100, now, day_seq=1)
+        mate = _mk(sid, uid2, "submitted", 200, now, day_seq=2)
+        checked = _mk(sid, uid, "audited", 300, now, day_seq=3)
+        checked.audited_by = uid; checked.audited_at = now
+        db.session.add_all([own, mate, checked]); db.session.commit()
+        visible = [own.id, mate.id, checked.id]
+
+    ac = app.test_client()
+    with ac.session_transaction() as sess:
+        sess["user_id"] = acct_id; sess["_last_request_at"] = int(time.time())
+    bd = datetime.now(timezone(timedelta(hours=8))).date()   # 帳務日依台灣日曆日
+    r = ac.post("/reconcile/manual", json={
+        "store_id": sid, "business_date": bd.isoformat(),
+        "amount": "9999", "summary": "會計補登-年終獎金"})
+    assert r.status_code == 200, r.get_json()
+    manual_id = r.get_json()["id"]
+
+    c = _client(app, uid)
+    ids = [e["id"] for e in c.get("/expenses/submitted").get_json()["expenses"]]
+    assert manual_id not in ids, "會計自建的補帳單不該出現在員工複查區"
+    assert sorted(ids) == sorted(visible), "員工自己的、同事的、主管打勾過的單仍要看得到"
 
 
 def test_unauth_401(app):

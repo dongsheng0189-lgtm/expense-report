@@ -67,6 +67,13 @@ test('其餘 400 英文錯誤碼查表轉成中文', () => {
   assert.equal(manualEntryErrMsg(400, { message: 'note_too_long' }, 'x'), '備註不可超過 200 字');
 });
 
+test('未來帳務日被後端擋下時要有中文訊息，不能把英文錯誤碼直接丟給使用者看', () => {
+  assert.equal(
+    manualEntryErrMsg(400, { message: 'business_date_future' }, '新增失敗，請重試'),
+    '帳務日不能選未來日期',
+  );
+});
+
 test('403/401 用 error 鍵不是 message，這裡查不到就回退呼叫端的預設訊息', () => {
   assert.equal(manualEntryErrMsg(403, { error: 'forbidden' }, '新增失敗，請重試'), '新增失敗，請重試');
   assert.equal(manualEntryErrMsg(401, { error: 'unauthenticated' }, '新增失敗，請重試'), '新增失敗，請重試');

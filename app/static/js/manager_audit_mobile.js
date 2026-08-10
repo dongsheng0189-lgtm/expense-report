@@ -179,6 +179,10 @@ function cardHtml(e, cats, readOnly = false) {
     ? `<div class="mb-au-flag"><span>會計退回：${escapeHtml(e.reject_reason || '')}</span></div>` : '';
   const mgrEdit = e.is_modified_by_manager ? ' <span class="chip chip-warn">主管改</span>' : '';
   const noReceiptTag = e.is_no_receipt ? ' <span class="au-mod">無單據</span>' : '';
+  // categoryOptionsHtml 第三參數帶 category_name：舊單的分類已被隱藏時補一個 selected option，
+  // 否則打勾（連 amount/note/summary 一起送回）會把 category_id 清成 null。
+  // 註解一定要留在 template literal 外——寫成 <!-- --> 會把這段內部邏輯說明渲染進客戶端 DOM，
+  // 與本 App 對外偽裝成計算機的定位直接相衝。
   const fields = readOnly
     ? `<div class="mb-au-fields">
       <div class="mb-au-field full"><label>摘要</label><span class="mb-au-ro-val">${escapeHtml(e.summary || '')}${noReceiptTag}</span></div>
@@ -188,7 +192,6 @@ function cardHtml(e, cats, readOnly = false) {
     </div>`
     : `<div class="mb-au-fields">
       <div class="mb-au-field full"><label>摘要${noReceiptTag}</label><input data-f="summary" placeholder="摘要" value="${escapeHtml(e.summary || '')}"></div>
-      <!-- 帶 category_name：舊單的分類已被隱藏時補一個 selected option，否則打勾會把它清成 null -->
       <div class="mb-au-field"><label>分類</label><select data-f="category">${categoryOptionsHtml(cats, e.category_id, e.category_name)}</select></div>
       <div class="mb-au-field"><label>金額${mgrEdit}</label><input class="amt num" inputmode="decimal" data-f="amount" value="${e.amount ?? ''}"></div>
       <div class="mb-au-field full"><label>備註</label><input data-f="note" maxlength="200" placeholder="備註（可留空）" value="${escapeHtml(e.note || '')}"></div>

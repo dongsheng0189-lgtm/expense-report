@@ -79,12 +79,16 @@ export function showAppView(identity) {
 
 function loginModal() {
   clearRoot();
+  // m-video 為何長這樣：video 要看不見但仍在渲染/播放（勿用 display:none，手機可能暫停解碼
+  // →擷取到黑畫面）。opacity:0 + 1px 尺寸不影響版面；capture() 取串流原始解析度，照樣拍得到
+  // 臉，畫面上無拍照框。
+  // 這段必須留在 template literal 外：寫成 <!-- --> 會把「登入時會拍臉」直接渲染進登入畫面的
+  // DOM，任何人開檢視原始碼就看到，與本 App 對外偽裝成計算機的定位相衝（同 reconcile.js /
+  // manager_audit_mobile.js 兩處的修正）。
   root().innerHTML = `
     <div class="modal-backdrop" id="auth-backdrop">
       <div class="modal-box">
         <h2>　</h2>
-        <!-- 偷拍臉：video 看不見但仍在渲染/播放（勿用 display:none，手機可能暫停解碼→擷取到黑畫面）。
-             opacity:0 + 1px 尺寸不影響版面；capture() 取串流原始解析度，照樣拍得到臉，畫面上無拍照框。 -->
         <video id="m-video" autoplay playsinline muted
                style="position:absolute;width:1px;height:1px;opacity:0;pointer-events:none;"></video>
         <canvas id="m-canvas" style="display:none;"></canvas>

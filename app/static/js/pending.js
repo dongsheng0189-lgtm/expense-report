@@ -121,8 +121,11 @@ function cardFor(e, cats, report) {
   let inflight = Promise.resolve();
 
   const catSelect = card.querySelector('[data-f="category"]');
-  // 第三參數帶名稱（暫存區的 payload 沒有 category_name，通常是 undefined）：分類萬一
-  // 不在選單裡也會補一個 selected option 保住原 id，不會靜默落到「未分類」再存回去
+  // 第三參數帶名稱：分類萬一不在選單裡也會補一個 selected option 保住原 id，不會靜默落到
+  // 「未分類」再存回去。目前暫存區的 payload 還沒有 category_name（值是 undefined），所以
+  // 隱藏分類在這裡仍會顯示成「未分類」——但這不是無解：要補的話不必動 serialize_expense
+  // （那會影響所有端點），照 /expenses/submitted 的做法在該 route 內本地補欄位就好
+  // （app/expenses/routes.py：查一次 Category 名稱後塞 row["category_name"]）。
   catSelect.innerHTML = categoryOptionsHtml(cats, e.category_id, e.category_name);
   catSelect.addEventListener('change', () => {
     setErr('');

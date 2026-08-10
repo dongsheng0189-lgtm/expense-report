@@ -370,7 +370,7 @@ def categories():
 def submitted():
     """員工唯讀複查區：本店這一班已送出、主管尚未交/結班的單（不分帳號——門市是共用
     手機多人輪班，員工要能看到同事送的單）。主管自建的單排除：那是主管的帳，員工不該看到。
-    界定＝本店 + 非主管自建 + submitted/Expense.CHECKED_STATUSES + handover_id 空
+    界定＝本店 + 非主管自建 + (submitted 或真的經過主管打勾) + handover_id 空
     + submitted_at 晚於本店最近一次 handover。
     交班與結班都建 Handover，故兩者一致地以時間界清空複查區（含主管沒核到的 submitted）。"""
     user = current_user()
@@ -380,10 +380,17 @@ def submitted():
             .order_by(Handover.closed_at.desc(), Handover.id.desc()).first())
     # 已打勾的狀態集合＝CHECKED_STATUSES（audited/reconciled/rejected）：會計在主管結班前
     # 就核銷/退回時，該筆仍屬於「本班未交班」，不能提早從複查區消失（清空時機只有 handover）。
+    # 但光看 status 會連會計自建的補帳單（POST /reconcile/manual，補登舊帳用）一起撈進來：
+    # 它一出生就是 reconciled、handover_id 永遠 NULL、is_manager_entry 是預設 False、店別就是
+    # 這家店——每一個條件都符合。那筆錢不是這一班的現金（可能回溯數月），員工拿複查區的總額
+    # 對現金永遠對不平，而且白名單含 note，會計寫的備註與敏感科目（年終獎金/薪資）會外流。
+    # 判別依據沿用主管端三處既有寫法（handover() / 未歸班清單 / audit.service._sum）：
+    # audited_at IS NOT NULL＝真的經過主管 /audit/<id>/check 打勾，manual 單刻意不蓋這個時間戳。
     q = (Expense.query
          .filter(Expense.store_id == user.store_id,
                  Expense.is_manager_entry.is_(False),
                  Expense.status.in_(("submitted",) + Expense.CHECKED_STATUSES),
+                 db.or_(Expense.status == "submitted", Expense.audited_at.isnot(None)),
                  Expense.handover_id.is_(None)))
     if last is not None:
         q = q.filter(Expense.submitted_at > last.closed_at)

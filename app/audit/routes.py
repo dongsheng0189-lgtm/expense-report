@@ -174,6 +174,13 @@ def manual_entry():
         bd = date.fromisoformat((data.get("business_date") or "").strip())
     except (AttributeError, ValueError):
         return jsonify(status="error", message="business_date required"), 400
+    # 上界要在後端擋：表單的 <input max> 只影響 :invalid 與日期選擇器 UI，送出走的是
+    # <button type="button"> + click handler，沒有 form validation 會執行它。放行的傷害不是
+    # 多一張單，而是下面的 get_or_create_period 會生出一列未來期別，永久出現在會計的月結
+    # 管理與月報表下拉，且沒有任何 UI 刪得掉。故必須擺在 get_or_create_period 之前。
+    # 帳務日依台灣日曆日（見鐵律），用 UTC 判斷會在台灣凌晨誤殺「今天」。
+    if bd > datetime.now(_TW).date():
+        return jsonify(status="error", message="business_date_future"), 400
     raw_summary = data.get("summary")
     if raw_summary is not None and not isinstance(raw_summary, str):
         # 非字串（int/list/dict）直接 .strip() 會 AttributeError → 500，一律當沒給合法摘要
