@@ -18,9 +18,22 @@ from app.expenses.amount import parse_amount
 from app.expenses.note import validate_note
 
 
-# 單據歷程要匿名的動作：全是「會計」做的事。用動作清單而非查 actor 現在的角色——
-# 角色會變（先前發生過「會計角色改掉後自建單判斷失準」的事故），動作本身才是不變的事實。
+# 單據歷程的匿名判斷（§1c）：改看 AuditLog.actor_role —— 寫入 log 當下固化的角色，
+# 與 action 一樣是不變的歷史事實（**不是**查 actor 現在的角色，鐵律理由見 app/audit/log.py 的 _actor_role）。
+# 下面這組動作清單**只用於 actor_role IS NULL 的既有 log**（本欄位之前寫的，無從得知當時角色），
+# 讓舊資料維持 §1b 的行為、不會有任何一列從匿名變回顯示姓名。新資料一律走 actor_role。
+# 為什麼不繼續用動作清單：會計改金額/分類走的是 action="edit"（app/reconcile/routes.py edit()），
+# 而 edit 同時也是主管/員工的動作，把它加進清單會連主管自己的姓名一起蓋掉。
 _ACCOUNTANT_LOG_ACTIONS = {"reject", "reconcile", "move_period"}
+
+
+def _hide_log_actor(row):
+    """單據歷程是否隱藏 actor 姓名：會計的動作一律匿名——只匿名退回不夠，主管看到
+    核銷/改金額那幾列帶著會計姓名，還是能反推出是哪個會計處理的。
+    在後端就不給名字，姓名根本不離開伺服器，比前端隱藏安全。"""
+    if row.actor_role == "accountant":
+        return True
+    return row.actor_role is None and row.action in _ACCOUNTANT_LOG_ACTIONS
 
 
 def _make_key(store_id):
@@ -133,11 +146,9 @@ def logs(eid):
                 cids.add(j["category_id"])
     cat_names = ({c.id: c.name for c in Category.query.filter(Category.id.in_(cids)).all()}
                  if cids else {})
-    # 會計的動作（退回/核銷/挪期）一律不顯示是哪個會計做的：只匿名退回不夠，
-    # 主管看到核銷那一列帶著會計姓名，還是能反推出退回者是誰。
-    # 在後端就不給名字，姓名根本不離開伺服器，比前端隱藏安全。
+    # 會計的動作一律不顯示是哪個會計做的（判斷見 _hide_log_actor）。
     return jsonify(status="ok", logs=[
-        {"actor_name": None if r.action in _ACCOUNTANT_LOG_ACTIONS else names.get(r.actor_user_id),
+        {"actor_name": None if _hide_log_actor(r) else names.get(r.actor_user_id),
          "ts": iso_utc(r.ts), "action": r.action,
          "changes": log_changes(r.before_json, r.after_json, cat_names)}
         for r in rows

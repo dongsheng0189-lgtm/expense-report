@@ -171,3 +171,121 @@ def test_accountant_actions_all_hide_actor_name(app):
     assert rows["move_period"]["actor_name"] is None
     assert rows["check"]["actor_name"] is not None
     assert rows["edit"]["actor_name"] is not None
+
+
+# ---------- §1c 改用 AuditLog.actor_role 做匿名判斷 ----------
+
+def _seed_accountant_edit(app):
+    """把 _seed 的單子推到「會計可改金額」的狀態，讓測試能走真端點 PATCH /reconcile/<id>。
+    audited_at 留 NULL＝沒走過主管打勾，會計才改得動金額（見 app/reconcile/routes.py edit()）。"""
+    ids = _seed(app)
+    with app.app_context():
+        acc = User(name="acc", role="accountant", store_id=ids["store"]); acc.set_password("1234")
+        db.session.add(acc); db.session.commit()
+        e = db.session.get(Expense, ids["eid"])
+        e.status = "audited"
+        e.submitted_at = datetime.now(timezone.utc)
+        e.amount_parse_ok = True
+        db.session.commit()
+        ids["acc"] = acc.id
+    return ids
+
+
+def test_accountant_amount_edit_hides_actor_name(app):
+    """核心（§1c）：會計改金額走的是 action="edit"，不在舊的動作清單裡，
+    主管以前會看到「王會計・修改：金額 100→450」——資訊量最大的一列。
+    改用 actor_role 判斷後，這一列不給姓名。"""
+    ids = _seed_accountant_edit(app)
+    r = _client(app, ids["acc"]).patch(f"/reconcile/{ids['eid']}", json={"amount": 450})
+    assert r.status_code == 200, r.get_json()
+    logs = _client(app, ids["mgr"]).get(f"/expenses/{ids['eid']}/logs").get_json()["logs"]
+    # 新→舊，會計那筆 edit 最新
+    acc_edit = logs[0]
+    assert acc_edit["action"] == "edit"
+    assert [(c["field"], c["to"]) for c in acc_edit["changes"]] == [("金額", 450.0)]
+    assert acc_edit["actor_name"] is None, "會計改金額不能顯示是哪個會計"
+    # 沒修過頭：員工自己在 seed 留下的那筆 edit（金額 100→120）仍然顯示姓名
+    emp_edit = next(l for l in logs[1:] if l["action"] == "edit")
+    assert emp_edit["actor_name"] == "emp"
+    assert [(c["field"], c["to"]) for c in emp_edit["changes"]] == [("金額", 120.0)]
+
+
+def test_accountant_edit_writes_actor_role(app):
+    """新寫入的 log 真的有記到當下角色（走真端點驗，不是只驗 model 欄位存在）。"""
+    ids = _seed_accountant_edit(app)
+    assert _client(app, ids["acc"]).patch(
+        f"/reconcile/{ids['eid']}", json={"amount": 450}).status_code == 200
+    with app.app_context():
+        lg = (AuditLog.query.filter_by(expense_id=ids["eid"], action="edit")
+              .order_by(AuditLog.id.desc()).first())
+        assert lg.actor_role == "accountant"
+
+
+def test_manager_and_employee_roles_still_show_name(app):
+    """別修過頭：主管的 edit／check／void 與員工的 edit 都還顯示姓名。"""
+    ids = _seed(app)
+    with app.app_context():
+        now = datetime.now(timezone.utc)
+        db.session.add_all([
+            AuditLog(expense_id=ids["eid"], actor_user_id=ids["mgr"], action="edit",
+                     actor_role="manager",
+                     before_json={"amount": 120.0, "category_id": None},
+                     after_json={"amount": 130.0, "category_id": None},
+                     ts=now - timedelta(minutes=9)),
+            AuditLog(expense_id=ids["eid"], actor_user_id=ids["mgr"], action="check",
+                     actor_role="manager", before_json=None,
+                     after_json={"status": "audited"}, ts=now - timedelta(minutes=6)),
+            AuditLog(expense_id=ids["eid"], actor_user_id=ids["mgr"], action="void",
+                     actor_role="manager", before_json={"status": "submitted"},
+                     after_json={"status": "voided"}, ts=now - timedelta(minutes=3)),
+        ])
+        # 員工自己改（角色 employee）
+        db.session.add(AuditLog(expense_id=ids["eid"], actor_user_id=ids["emp"],
+                                action="edit", actor_role="employee",
+                                before_json={"amount": 100.0, "category_id": None},
+                                after_json={"amount": 110.0, "category_id": None},
+                                ts=now - timedelta(minutes=1)))
+        db.session.commit()
+    logs = _client(app, ids["mgr"]).get(f"/expenses/{ids['eid']}/logs").get_json()["logs"]
+    named = [l for l in logs if l["actor_name"] is not None]
+    assert {l["action"] for l in named} == {"edit", "check", "void"}
+    assert all(l["actor_name"] is not None for l in logs), "沒有任何一列該被匿名"
+    assert {l["actor_name"] for l in logs} == {"emp", "mgr"}
+
+
+def test_legacy_null_actor_role_keeps_1b_behaviour(app):
+    """向後相容：既有 log（actor_role IS NULL）完全維持 §1b 的行為——
+    reject／reconcile／move_period 仍匿名（不會有任何一列從匿名變回顯示姓名），
+    而 action="edit" 仍顯示姓名（edit 同時是主管/員工的動作，不能一律蓋掉）。"""
+    ids = _seed_with_all_accountant_actions(app)   # 這組 seed 全是 actor_role 未給值的舊式 log
+    with app.app_context():
+        # 補一筆「舊資料的 edit」：即使 actor 現在是會計，舊 log 沒角色資訊 → 維持顯示姓名
+        acc_id = User.query.filter_by(role="accountant").first().id
+        db.session.add(AuditLog(expense_id=ids["eid"], actor_user_id=acc_id, action="edit",
+                                before_json={"amount": 100.0, "category_id": None},
+                                after_json={"amount": 999.0, "category_id": None},
+                                ts=datetime.now(timezone.utc) - timedelta(minutes=1)))
+        db.session.commit()
+        assert AuditLog.query.filter(AuditLog.actor_role.isnot(None)).count() == 0
+    logs = _client(app, ids["mgr"]).get(f"/expenses/{ids['eid']}/logs").get_json()["logs"]
+    rows = {}
+    for l in logs:
+        rows.setdefault(l["action"], []).append(l)
+    assert rows["reject"][0]["actor_name"] is None
+    assert rows["reconcile"][0]["actor_name"] is None
+    assert rows["move_period"][0]["actor_name"] is None
+    assert rows["check"][0]["actor_name"] is not None
+    assert all(l["actor_name"] is not None for l in rows["edit"]), "舊 edit 維持顯示姓名"
+
+
+def test_admin_logs_still_shows_accountant_name(app):
+    """範圍限定的回歸測試：經理端「操作記錄」(/audit/logs) 照舊顯示所有人的姓名（含會計）。
+    日期用「現在的台灣日期」算，不寫死。"""
+    ids = _seed_accountant_edit(app)
+    assert _client(app, ids["acc"]).patch(
+        f"/reconcile/{ids['eid']}", json={"amount": 450}).status_code == 200
+    today_tw = datetime.now(timezone.utc).astimezone(timezone(timedelta(hours=8))).date()
+    r = _client(app, ids["mgr"]).get(f"/audit/logs?date={today_tw.isoformat()}")
+    assert r.status_code == 200
+    items = r.get_json()["items"]
+    assert "acc" in {i["actor_name"] for i in items}, "操作記錄必須看得到會計姓名"

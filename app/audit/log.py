@@ -1,6 +1,33 @@
 from datetime import datetime, timezone
 from app.extensions import db
-from app.models import AuditLog
+from app.models import AuditLog, User
+
+
+def _actor_role(actor_user_id):
+    """取 actor **寫入這筆 log 當下**的角色，固化進 AuditLog.actor_role。
+
+    ⚠️ 這不違反本專案「用明確欄位標記、不看建立者角色」的鐵律，而正是那條鐵律的正解。
+    鐵律禁止的是「事後判斷時去查 actor **現在**的角色」——角色會變（先前發生過
+    「會計角色改掉後自建單判斷失準」的事故），那會讓已發生的歷史軌跡顯示隨帳號角色
+    變動而改變。這裡查的是寫入當下的角色、當場寫成欄位，與 action 一樣是**不變的
+    歷史事實**；之後把這個人改成別的角色，不會回頭改動任何一筆既有軌跡。
+    ⇒ 請不要把匿名判斷改回「顯示時查 User.role」，那才是踩鐵律。
+
+    只在這一支查，六個 record_* helper 不各自查一次；同一個 session 內
+    db.session.get 走 identity map，actor 通常已在 session 裡、連 SQL 都不會多發。
+    """
+    u = db.session.get(User, actor_user_id) if actor_user_id is not None else None
+    return u.role if u is not None else None
+
+
+def _add_log(expense_id, actor_user_id, action, before_json, after_json, ts):
+    """本模組所有 AuditLog 的唯一建立點——一律補上 actor_role，
+    新增動作時走這支就不會漏記（見 _actor_role 的說明）。"""
+    db.session.add(AuditLog(
+        expense_id=expense_id, actor_user_id=actor_user_id, action=action,
+        actor_role=_actor_role(actor_user_id),
+        before_json=before_json, after_json=after_json, ts=ts,
+    ))
 
 
 def log_changes(before, after, cat_names):
@@ -52,10 +79,7 @@ def log_edit_if_changed(expense, actor_user_id, before, include_summary=False):
     if after == before:
         return False
     ts = datetime.now(timezone.utc)
-    db.session.add(AuditLog(
-        expense_id=expense.id, actor_user_id=actor_user_id, action="edit",
-        before_json=before, after_json=after, ts=ts,
-    ))
+    _add_log(expense.id, actor_user_id, "edit", before, after, ts)
     changed = []
     if after["amount"] != before["amount"]:
         changed.append("amount")
@@ -73,45 +97,31 @@ def log_edit_if_changed(expense, actor_user_id, before, include_summary=False):
 
 
 def record_check(expense, actor_user_id):
-    db.session.add(AuditLog(
-        expense_id=expense.id, actor_user_id=actor_user_id, action="check",
-        before_json=None, after_json={"status": "audited"},
-        ts=datetime.now(timezone.utc),
-    ))
+    _add_log(expense.id, actor_user_id, "check",
+             None, {"status": "audited"}, datetime.now(timezone.utc))
 
 
 def record_reconcile(expense, actor_user_id):
-    db.session.add(AuditLog(
-        expense_id=expense.id, actor_user_id=actor_user_id, action="reconcile",
-        before_json=None, after_json={"status": "reconciled"},
-        ts=datetime.now(timezone.utc),
-    ))
+    _add_log(expense.id, actor_user_id, "reconcile",
+             None, {"status": "reconciled"}, datetime.now(timezone.utc))
 
 
 def record_reject(expense, actor_user_id, reason):
     """要在改 status 之前呼叫，before_json 才記得到原狀態（audited 或 reconciled）。"""
-    db.session.add(AuditLog(
-        expense_id=expense.id, actor_user_id=actor_user_id, action="reject",
-        before_json={"status": expense.status},
-        after_json={"status": "rejected", "reason": reason},
-        ts=datetime.now(timezone.utc),
-    ))
+    _add_log(expense.id, actor_user_id, "reject",
+             {"status": expense.status}, {"status": "rejected", "reason": reason},
+             datetime.now(timezone.utc))
 
 
 def record_void(expense, actor_user_id):
     """主管作廢不需報帳的單。要在改 status 之前呼叫，before_json 才記得到原狀態。"""
-    db.session.add(AuditLog(
-        expense_id=expense.id, actor_user_id=actor_user_id, action="void",
-        before_json={"status": expense.status},
-        after_json={"status": "voided"},
-        ts=datetime.now(timezone.utc),
-    ))
+    _add_log(expense.id, actor_user_id, "void",
+             {"status": expense.status}, {"status": "voided"},
+             datetime.now(timezone.utc))
 
 
 def record_move_period(expense, actor_user_id, from_pid, to_pid):
     """會計手動把單挪到下一期的軌跡（跟 maybe_autoclose 的系統自動挪期區分開）。"""
-    db.session.add(AuditLog(
-        expense_id=expense.id, actor_user_id=actor_user_id, action="move_period",
-        before_json={"period_id": from_pid}, after_json={"period_id": to_pid},
-        ts=datetime.now(timezone.utc),
-    ))
+    _add_log(expense.id, actor_user_id, "move_period",
+             {"period_id": from_pid}, {"period_id": to_pid},
+             datetime.now(timezone.utc))
