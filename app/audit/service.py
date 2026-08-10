@@ -71,6 +71,27 @@ def _tw_date(dt):
     return dt.astimezone(_TW).date()
 
 
+def last_handover_for_business_date(store_id, business_date):
+    """該帳務日「最後一次」結班；回 None＝那一班還沒結。
+
+    帳務日↔結班的對應＝『台灣日期(closed_at) − 1 天』（與 list_business_days 同一套規則，
+    見 2026-07-31 的修正），所以反推：closed_at 要落在「帳務日 +1 天」那個台灣日曆日內。
+    用 UTC 區間 filter 而不是全撈回來再 loop：台灣沒有日光節約（固定 UTC+8），台灣日→UTC
+    區間是精確換算不會有邊界誤差；讓 DB 端就收窄，且 closed_at 不論存成 naive UTC（SQLite）
+    或 aware UTC（Postgres）比較結果都一致（同 audit_logs() 既有的時間區間查法）。"""
+    if business_date is None:
+        return None
+    close_day = business_date + timedelta(days=1)
+    start = datetime(close_day.year, close_day.month, close_day.day,
+                     tzinfo=_TW).astimezone(timezone.utc)
+    end = start + timedelta(days=1)
+    return (Handover.query
+            .filter(Handover.store_id == store_id,
+                    Handover.closed_at >= start, Handover.closed_at < end)
+            .order_by(Handover.closed_at.desc(), Handover.id.desc())
+            .first())
+
+
 def list_business_days(store_id):
     """營業日班次區間清單（新到舊）。每項 {"date","before_id"}；before_id=None＝current。
     以 type='day' handover 切區間：

@@ -7,7 +7,7 @@ import time
 from datetime import datetime, timezone, timedelta
 from decimal import Decimal
 from app.extensions import db
-from app.models import Store, User, Device, Expense, AccountingPeriod
+from app.models import Store, User, Device, Expense, AccountingPeriod, Handover
 
 _TW = timezone(timedelta(hours=8))
 
@@ -174,3 +174,96 @@ def test_manager_entry_requires_valid_business_date_and_amount(app):
                         "note": "x" * 201}).status_code == 400
     with app.app_context():
         assert Expense.query.count() == 0
+
+
+# ---- Task 5：主管建的回溯單打勾後補掛到已結的班 ----------------------------
+
+def _closed_at_on(tw_day, hour):
+    """tw_day 那個台灣日曆日的 hour 點（UTC）。時刻寫死在「當天之內」而不用
+    now±Nh，才不會在台灣時間凌晨跑測試時滑到前一天去。"""
+    return datetime(tw_day.year, tw_day.month, tw_day.day, hour, tzinfo=_TW).astimezone(timezone.utc)
+
+
+def _add_handover(store_id, closed_by, closed_at, htype="day"):
+    h = Handover(store_id=store_id, closed_at=closed_at, closed_by=closed_by, type=htype)
+    db.session.add(h); db.session.commit()
+    return h.id
+
+
+def test_manager_entry_attaches_to_closed_shift_on_check(app):
+    """帳務日對應的班已結 → 打勾當下就補掛上去，否則結班掃描（只掃 handover_id IS NULL）
+    再也不會回頭收編它，這張單會永遠懸空。period_id 也要套用該班的期別。"""
+    from app.periods.service import settlement_period_for
+    store_id, mgr_id, _, _ = _seed(app)
+    today = _tw_today()
+    bd = today - timedelta(days=1)          # 帳務日＝昨天，對應「今天早上結的那班」
+    with app.app_context():
+        hid = _add_handover(store_id, mgr_id, _closed_at_on(today, 9))
+    c = _client(app, mgr_id)
+    eid = c.post("/audit/manual-entry",
+                 json={"business_date": bd.isoformat(), "amount": "500",
+                       "summary": "計程車"}).get_json()["id"]
+    assert c.post(f"/audit/{eid}/check").status_code == 200
+    with app.app_context():
+        e = db.session.get(Expense, eid)
+        assert e.status == "audited" and e.audited_at is not None
+        assert e.handover_id == hid
+        expect = settlement_period_for(bd, datetime.now(timezone.utc))
+        assert e.period_id == expect.id
+
+
+def test_manager_entry_waits_for_handover_when_shift_open(app):
+    """帳務日的班還沒結 → 不要亂掛（尤其不能抓到別天的班），照常等結班收編。"""
+    store_id, mgr_id, _, _ = _seed(app)
+    today = _tw_today()
+    with app.app_context():
+        # 這班的帳務日是昨天，不是今天——today 的單不該被它收走
+        _add_handover(store_id, mgr_id, _closed_at_on(today, 9))
+    c = _client(app, mgr_id)
+    eid = c.post("/audit/manual-entry",
+                 json={"business_date": today.isoformat(), "amount": "500"}).get_json()["id"]
+    assert c.post(f"/audit/{eid}/check").status_code == 200
+    with app.app_context():
+        assert db.session.get(Expense, eid).handover_id is None
+
+
+def test_manager_entry_attaches_to_last_shift_of_that_day(app):
+    """同一天結兩次班（早班/晚班）時掛最後一次（使用者已確認）。"""
+    store_id, mgr_id, _, _ = _seed(app)
+    today = _tw_today()
+    bd = today - timedelta(days=1)
+    with app.app_context():
+        first = _add_handover(store_id, mgr_id, _closed_at_on(today, 8), htype="shift")
+        second = _add_handover(store_id, mgr_id, _closed_at_on(today, 20))
+    c = _client(app, mgr_id)
+    eid = c.post("/audit/manual-entry",
+                 json={"business_date": bd.isoformat(), "amount": "500"}).get_json()["id"]
+    assert c.post(f"/audit/{eid}/check").status_code == 200
+    with app.app_context():
+        e = db.session.get(Expense, eid)
+        assert e.handover_id == second and e.handover_id != first
+
+
+def test_manager_entry_check_blocked_when_period_closed(app):
+    """打勾時的封月閘對主管建的單一樣要生效。這是回歸測試，不需新增程式碼——
+    它紅了代表補掛邏輯放到封月閘前面去了（已封月的單會先被掛上班別才被擋）。"""
+    store_id, mgr_id, _, _ = _seed(app)
+    today = _tw_today()
+    bd = today - timedelta(days=1)
+    with app.app_context():
+        _add_handover(store_id, mgr_id, _closed_at_on(today, 9))   # 班已結，掛得上才有意義
+    c = _client(app, mgr_id)
+    eid = c.post("/audit/manual-entry",
+                 json={"business_date": bd.isoformat(), "amount": "500"}).get_json()["id"]
+    with app.app_context():
+        # 建單到打勾之間才封月（建單時封月閘已在 manual_entry 擋過，這裡測的是打勾那道）
+        e = db.session.get(Expense, eid)
+        p = db.session.get(AccountingPeriod, e.period_id)
+        p.status = "closed"; db.session.commit()
+    r = c.post(f"/audit/{eid}/check")
+    assert r.status_code == 409
+    assert r.get_json()["message"] == "period_closed"
+    with app.app_context():
+        e = db.session.get(Expense, eid)
+        assert e.status == "submitted" and e.audited_at is None
+        assert e.handover_id is None

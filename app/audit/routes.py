@@ -11,7 +11,7 @@ from app.expenses.note import validate_note
 from app.storage.r2 import get_storage
 from app.audit import audit_bp
 from app.audit.log import snapshot, log_edit_if_changed, record_check, record_void, log_changes
-from app.audit.service import compute_summary
+from app.audit.service import compute_summary, last_handover_for_business_date
 from app.audit.serialize import serialize_audit_item
 # is_period_closed 用 local import（見 check()），避免 app.periods.service 頂層
 # import app.expenses.logic 觸發的循環引用（app.expenses → app.audit → app.periods）。
@@ -213,7 +213,8 @@ def manual_entry():
 @audit_bp.post("/<int:eid>/check")
 @role_required("manager", "super_admin")
 def check(eid):
-    from app.periods.service import is_period_closed, autoclose_expense_period
+    from app.periods.service import (is_period_closed, autoclose_expense_period,
+                                     settlement_period_for)
     store_id, err = _scope_store_id()
     if err:
         return err
@@ -242,6 +243,21 @@ def check(eid):
     # 不動 handover_id：班別＝當初交接的歷史事實，那一班主管已交接核對過，
     # 被退回後重新確認也不該把單抽走或追加進別班（2026-08-06 使用者裁決）。
     # 主管要辨識「這張被退回過又處理好了」，靠的是 resubmitted_at → 總表的 🔄 標記。
+    #
+    # 但主管自建的回溯單（/audit/manual-entry，帳務日可選過去某天）是例外：若那一天的班
+    # 早就結掉了，結班掃描（只掃 handover_id IS NULL 的單）再也不會回頭收編它，這張單會
+    # 永遠懸空在「未歸班」而且沒有任何操作能把它清掉。所以在打勾當下就補掛。
+    # 同一天結兩次班（早班/晚班）時掛那天最後一次（已與使用者確認）。
+    # period_id 刻意用 handover() 那支 settlement_period_for（內含已封月則順延的
+    # roll-forward），讓「補掛」與「結班收編」的期別歸屬走同一套規則、不會因為路徑不同
+    # 而歸到不同期。位置必須留在上面的封月閘之後，否則已封月的單會先被掛上班別才被擋。
+    if e.is_manager_entry and e.handover_id is None and e.business_date is not None:
+        target_h = last_handover_for_business_date(e.store_id, e.business_date)
+        if target_h is not None:
+            e.handover_id = target_h.id
+            target_p = settlement_period_for(e.business_date, now)
+            if target_p is not None:
+                e.period_id = target_p.id
     record_check(e, current_user().id)
     db.session.commit()
     return jsonify(status="ok")
