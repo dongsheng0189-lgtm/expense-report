@@ -7,7 +7,7 @@ from app.extensions import db
 from app.models import Expense, Category, User, AuditLog, Handover
 from app.models.user import display_name
 from app.auth.decorators import current_user
-from app.audit.log import snapshot, log_edit_if_changed, log_changes
+from app.audit.log import snapshot, log_edit_if_changed, log_changes, _hide_log_actor
 from app.images.image_utils import process_upload_image_async
 from app.storage.r2 import get_storage
 from app.expenses import expense_bp
@@ -18,22 +18,8 @@ from app.expenses.amount import parse_amount
 from app.expenses.note import validate_note
 
 
-# 單據歷程的匿名判斷（§1c）：改看 AuditLog.actor_role —— 寫入 log 當下固化的角色，
-# 與 action 一樣是不變的歷史事實（**不是**查 actor 現在的角色，鐵律理由見 app/audit/log.py 的 _actor_role）。
-# 下面這組動作清單**只用於 actor_role IS NULL 的既有 log**（本欄位之前寫的，無從得知當時角色），
-# 讓舊資料維持 §1b 的行為、不會有任何一列從匿名變回顯示姓名。新資料一律走 actor_role。
-# 為什麼不繼續用動作清單：會計改金額/分類走的是 action="edit"（app/reconcile/routes.py edit()），
-# 而 edit 同時也是主管/員工的動作，把它加進清單會連主管自己的姓名一起蓋掉。
-_ACCOUNTANT_LOG_ACTIONS = {"reject", "reconcile", "move_period"}
-
-
-def _hide_log_actor(row):
-    """單據歷程是否隱藏 actor 姓名：會計的動作一律匿名——只匿名退回不夠，主管看到
-    核銷/改金額那幾列帶著會計姓名，還是能反推出是哪個會計處理的。
-    在後端就不給名字，姓名根本不離開伺服器，比前端隱藏安全。"""
-    if row.actor_role == "accountant":
-        return True
-    return row.actor_role is None and row.action in _ACCOUNTANT_LOG_ACTIONS
+# 單據歷程的匿名判斷：_hide_log_actor 搬到 app/audit/log.py（§1d 起與操作記錄
+# /audit/logs 共用同一支判斷邏輯，說明見該處註解）。
 
 
 def _make_key(store_id):

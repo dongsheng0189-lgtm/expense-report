@@ -20,6 +20,32 @@ def _actor_role(actor_user_id):
     return u.role if u is not None else None
 
 
+# 會計動作的匿名判斷（§1c／§1d）：單據歷程（/expenses/<id>/logs）與操作記錄（/audit/logs）
+# 共用同一支，兩邊行為必須完全一致——才不會出現「單據歷程藏起來、操作記錄卻補回姓名」
+# 這種主管/經理繞去操作記錄分頁就能反推是哪個會計處理的漏洞（§1d 就是在補這個洞）。
+# 改看 AuditLog.actor_role —— 寫入 log 當下固化的角色，與 action 一樣是不變的歷史事實
+# （**不是**查 actor 現在的角色：角色會變，事後查現在角色會讓已發生的歷史軌跡顯示隨帳號
+# 角色變動而改變，先前發生過「會計角色改掉後自建單判斷失準」的事故，同一個坑不能再踩；
+# 詳細理由見上面 _actor_role 的說明）。
+# 下面這組動作清單**只用於 actor_role IS NULL 的既有 log**（本欄位之前寫的，無從得知當時
+# 角色），讓舊資料維持 §1b 的行為、不會有任何一列從匿名變回顯示姓名。新資料一律走 actor_role。
+# 為什麼不繼續用動作清單：會計改金額/分類走的是 action="edit"（app/reconcile/routes.py edit()），
+# 而 edit 同時也是主管/員工的動作，把它加進清單會連主管自己的姓名一起蓋掉。
+_ACCOUNTANT_LOG_ACTIONS = {"reject", "reconcile", "move_period"}
+
+
+def _hide_log_actor(row):
+    """是否隱藏這筆 log 的 actor 姓名：會計的動作一律匿名——只匿名退回不夠，主管/經理
+    看到核銷/改金額那幾列帶著會計姓名，還是能反推出是哪個會計處理的。
+    §1d 使用者裁決：操作記錄（/audit/logs）比照辦理，且不分呼叫者角色（連 super_admin
+    也看不到）——App 裡沒有任何畫面該讓人反推出是哪個會計處理的，資料本身沒少，
+    真要追責查 AuditLog.actor_user_id 即可。
+    在後端就不給名字，姓名根本不離開伺服器，比前端隱藏安全。"""
+    if row.actor_role == "accountant":
+        return True
+    return row.actor_role is None and row.action in _ACCOUNTANT_LOG_ACTIONS
+
+
 def _add_log(expense_id, actor_user_id, action, before_json, after_json, ts):
     """本模組所有 AuditLog 的唯一建立點——一律補上 actor_role，
     新增動作時走這支就不會漏記（見 _actor_role 的說明）。"""

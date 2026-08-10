@@ -10,7 +10,8 @@ from app.expenses.amount import parse_amount
 from app.expenses.note import validate_note
 from app.storage.r2 import get_storage
 from app.audit import audit_bp
-from app.audit.log import snapshot, log_edit_if_changed, record_check, record_void, log_changes
+from app.audit.log import (snapshot, log_edit_if_changed, record_check, record_void,
+                           log_changes, _hide_log_actor)
 from app.audit.service import compute_summary, last_handover_for_business_date
 from app.audit.serialize import serialize_audit_item
 # is_period_closed 用 local import（見 check()），避免 app.periods.service 頂層
@@ -520,9 +521,13 @@ def audit_logs():
                 cids.add(j["category_id"])
     cat_names = ({c.id: c.name for c in Category.query.filter(Category.id.in_(cids)).all()}
                  if cids else {})
+    # 會計的動作一律不顯示是哪個會計做的（判斷共用 _hide_log_actor，見 app/audit/log.py）。
+    # §1d 使用者裁決：這裡不分呼叫者角色——這支端點的裝飾器同時放行 manager／super_admin，
+    # 「操作記錄」正是主管 App 自己的分頁，主管切過來就能看到姓名反推是哪個會計處理的；
+    # 使用者二次確認連經理（super_admin）也不要看到，所以刻意不做 caller 角色分支。
     items = [{"expense_id": lg.expense_id, "summary": exp.summary,
               "doc_no": format_doc_no(exp.business_date, exp.day_seq),
-              "actor_name": names.get(lg.actor_user_id),
+              "actor_name": None if _hide_log_actor(lg) else names.get(lg.actor_user_id),
               "ts": iso_utc(lg.ts), "action": lg.action,
               "changes": log_changes(lg.before_json, lg.after_json, cat_names)}
              for lg, exp in rows]

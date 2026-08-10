@@ -278,14 +278,20 @@ def test_legacy_null_actor_role_keeps_1b_behaviour(app):
     assert all(l["actor_name"] is not None for l in rows["edit"]), "舊 edit 維持顯示姓名"
 
 
-def test_admin_logs_still_shows_accountant_name(app):
-    """範圍限定的回歸測試：經理端「操作記錄」(/audit/logs) 照舊顯示所有人的姓名（含會計）。
+def test_admin_logs_hides_accountant_name_for_manager_and_super_admin(app):
+    """§1d 使用者裁決推翻 §1c 原範圍限定：操作記錄 (/audit/logs) 也套用與單據歷程相同的
+    匿名判斷，不分呼叫者角色——連 super_admin 也看不到會計姓名（原本這條測試鎖的是
+    「操作記錄仍顯示會計姓名」，§1d 反轉了這個方向：這裡改成鎖新行為，不是弱化斷言）。
     日期用「現在的台灣日期」算，不寫死。"""
     ids = _seed_accountant_edit(app)
     assert _client(app, ids["acc"]).patch(
         f"/reconcile/{ids['eid']}", json={"amount": 450}).status_code == 200
     today_tw = datetime.now(timezone.utc).astimezone(timezone(timedelta(hours=8))).date()
-    r = _client(app, ids["mgr"]).get(f"/audit/logs?date={today_tw.isoformat()}")
-    assert r.status_code == 200
-    items = r.get_json()["items"]
-    assert "acc" in {i["actor_name"] for i in items}, "操作記錄必須看得到會計姓名"
+    for uid_key in ("mgr", "sup"):
+        r = _client(app, ids[uid_key]).get(f"/audit/logs?date={today_tw.isoformat()}&store_id={ids['store']}")
+        assert r.status_code == 200
+        items = r.get_json()["items"]
+        assert "acc" not in {i["actor_name"] for i in items}, (
+            f"{uid_key} 不能在操作記錄看到會計姓名")
+        # 沒修過頭：主管自己的動作（check，seed 裡 mgr 做的）仍要顯示姓名
+        assert "mgr" in {i["actor_name"] for i in items}
