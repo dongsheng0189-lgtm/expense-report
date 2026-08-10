@@ -17,6 +17,8 @@ def log_changes(before, after, cat_names):
                     "to": cat_names.get(after.get("category_id"))})
     if before.get("note") != after.get("note"):
         out.append({"field": "備註", "from": before.get("note"), "to": after.get("note")})
+    if before.get("summary") != after.get("summary"):
+        out.append({"field": "摘要", "from": before.get("summary"), "to": after.get("summary")})
     return out
 
 

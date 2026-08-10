@@ -48,6 +48,17 @@ def test_log_changes_amount_field_label_is_locked():
     assert changes[0]["to"] == 250.0
 
 
+def test_log_changes_detects_summary_change():
+    """log_changes 目前只比對 amount/category_id/note，漏了 summary（Task 3 加的欄位）。
+    主管稽核改摘要時 AuditLog 有寫 row，但 log_changes 回空陣列，導致單據歷程/操作記錄
+    的 A→B 明細看不到摘要變更——這條測試鎖住修好後的行為。"""
+    changes = log_changes({"amount": 100.0, "category_id": None, "note": None, "summary": "舊摘要"},
+                           {"amount": 100.0, "category_id": None, "note": None, "summary": "新摘要"},
+                           {})
+    assert len(changes) == 1
+    assert changes[0] == {"field": "摘要", "from": "舊摘要", "to": "新摘要"}
+
+
 def test_record_check(app):
     _, uid, eid = _mk(app)
     with app.app_context():

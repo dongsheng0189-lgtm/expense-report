@@ -111,6 +111,25 @@ def test_summary_change_recorded_in_audit_log(app):
         assert len(rows) == 1
 
 
+def test_summary_change_visible_in_expense_logs(app):
+    """使用者可見層面驗證：單據歷程（/expenses/<id>/logs）要能顯示「摘要 舊→新」，
+    不能只確認 AuditLog 有寫一筆 row 就算數（那樣測不到 log_changes 有沒有比對 summary）。"""
+    mgr_id, sub_id, _ = _seed(app)
+    with app.app_context():
+        e = db.session.get(Expense, sub_id)
+        e.summary = "舊摘要"
+        db.session.commit()
+    c = _client(app, mgr_id)
+    r = c.patch(f"/audit/{sub_id}", json={"summary": "新摘要"})
+    assert r.status_code == 200
+    logs_resp = c.get(f"/expenses/{sub_id}/logs")
+    assert logs_resp.status_code == 200
+    rows = logs_resp.get_json()["logs"]
+    edit_rows = [row for row in rows if row["action"] == "edit"]
+    assert len(edit_rows) == 1
+    assert edit_rows[0]["changes"] == [{"field": "摘要", "from": "舊摘要", "to": "新摘要"}]
+
+
 def test_manager_edit_cross_store_forbidden(app):
     mgr_id, sub_id, _ = _seed(app)
     with app.app_context():
