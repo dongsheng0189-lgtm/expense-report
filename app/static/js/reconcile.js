@@ -144,18 +144,6 @@ function periodBadgeHtml(period) {
   return `<span class="ap-badge ${cls}">${escapeHtml(periodBadge(period.status))}</span>`;
 }
 
-// 分類樹攤平成 {id, name} 清單，供篩選列用（categoryOptionsHtml 是給「編輯單筆分類」用，
-// 首列固定「未分類」，語意跟篩選列的「全部分類」不同，這裡另外做一份給篩選用）。
-function flattenCategories(tree) {
-  const out = [];
-  (tree || []).forEach((grp) => {
-    const items = grp.items || [];
-    if (items.length === 0) out.push({ id: grp.id, name: grp.name });
-    else items.forEach((it) => out.push({ id: it.id, name: `${grp.name}／${it.name}` }));
-  });
-  return out;
-}
-
 export async function showReconcilePanel(identity) {
   const state = {
     tab: 'reconcile',
@@ -307,10 +295,11 @@ export async function showReconcilePanel(identity) {
       ).join('');
   }
 
+  // 篩選列自己產 option：首列是「全部分類」，語意跟 categoryOptionsHtml 的「未分類」不同。
+  // 後端已回傳扁平清單，直接用（原本要先把樹攤平）。
   function catFilterOptionsHtml(sel) {
-    const flat = flattenCategories(state.categories);
     return `<option value=""${sel === '' ? ' selected' : ''}>全部分類</option>` +
-      flat.map((c) =>
+      state.categories.map((c) =>
         `<option value="${c.id}"${String(c.id) === String(sel) ? ' selected' : ''}>${escapeHtml(c.name)}</option>`
       ).join('');
   }

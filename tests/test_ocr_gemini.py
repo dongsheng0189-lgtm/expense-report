@@ -114,3 +114,20 @@ def test_gemini_non_json_envelope_raises_fatal(app, monkeypatch):
         monkeypatch.setattr(p, "_call_api", boom)
         with pytest.raises(OcrFatalError):
             p.recognize(b"img", "image/jpeg")
+
+
+def test_gemini_only_gets_employee_visible_categories(app):
+    """Gemini 只該拿到員工看得到的分類。餵了選不到的分類，AI 一分過去，
+    該單的分類欄就是個選不到的值，一存檔就被靜默改掉（既有 bug，本次一併修）。"""
+    from app.ocr.gemini import _load_categories
+    from app.seeds.seed_categories import seed_categories
+    with app.app_context():
+        db.create_all()
+        seed_categories()
+        names = {c["項目"] for c in _load_categories()}
+    for n in ("中廚修繕費", "擋退招/補客", "年終獎金", "激勵獎金"):   # 本次隱藏的 4 項
+        assert n not in names
+    for n in ("神秘彩金", "公關費"):                                  # 會計專用
+        assert n not in names
+    assert "雜項支出" in names                                        # 沒有被過度過濾
+    assert "員工薪資" in names

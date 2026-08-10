@@ -15,13 +15,19 @@ _ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/models/{model}:gen
 
 
 def _load_categories():
+    """只回員工看得到的細項——Gemini 只需要對這些做分類，其餘（會計專用、已隱藏的）
+    由人自己選。若餵了員工選單上沒有的分類，AI 一分到那裡，該單的分類欄就會是一個
+    選不到的值，一存檔就被靜默改掉。與 categories() 共用同一組常數，不另建第二份清單。
+    「特支」是無子類的 level-1、本來就不在這裡——它是 catch-all，維持由人自己選。"""
+    from app.seeds.categories_data import ACCOUNTANT_ONLY_CATEGORIES, HIDDEN_CATEGORIES
+    excluded = HIDDEN_CATEGORIES | ACCOUNTANT_ONLY_CATEGORIES
     rows = (Category.query
             .filter_by(active=True)
             .order_by(Category.sort).all())
     by_id = {r.id: r for r in rows}
     out = []
     for r in rows:
-        if r.level == 2:
+        if r.level == 2 and r.name not in excluded:
             parent = by_id.get(r.parent_id)
             out.append({"id": r.id, "科目": parent.name if parent else "", "項目": r.name})
     return out

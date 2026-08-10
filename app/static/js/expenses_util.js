@@ -35,26 +35,15 @@ function esc(s) {
   return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 }
 
-// 分類樹 → <optgroup>/<option> 字串（純函式，不依賴 DOM）。
+// 分類清單 → <option> 字串（純函式，不依賴 DOM）。
+// 後端 /expenses/categories 回傳的已是扁平清單 [{id, name}]（已排序、已過濾隱藏與
+// 會計專用項），這裡直接平鋪、不再分組——項目太多時大類分組反而讓常用的難找。
 // 首列固定「未分類」空值 option；selectedId 對應的 option 加 selected。
-export function categoryOptionsHtml(tree, selectedId) {
+export function categoryOptionsHtml(list, selectedId) {
   let html = '<option value="">未分類</option>';
-  (tree || []).forEach((grp) => {
-    const items = grp.items || [];
-    if (items.length === 0) {
-      // 無子類的大類（如「特支」）→ 用 optgroup 讓大類名稱與其他大類一樣「原生粗體」，
-      // 底下放一個同名可選 option（值＝大類 id）供選取。
-      // （原生 <select> 不會呈現單一 <option> 的 font-weight，故無法靠 style 讓它變粗體。）
-      const sel = String(grp.id) === String(selectedId) ? ' selected' : '';
-      html += `<optgroup label="${esc(grp.name)}"><option value="${grp.id}"${sel}>${esc(grp.name)}</option></optgroup>`;
-      return;
-    }
-    html += `<optgroup label="${esc(grp.name)}">`;
-    items.forEach((it) => {
-      const sel = String(it.id) === String(selectedId) ? ' selected' : '';
-      html += `<option value="${it.id}"${sel}>${esc(it.name)}</option>`;
-    });
-    html += '</optgroup>';
+  (list || []).forEach((c) => {
+    const sel = String(c.id) === String(selectedId) ? ' selected' : '';
+    html += `<option value="${c.id}"${sel}>${esc(c.name)}</option>`;
   });
   return html;
 }

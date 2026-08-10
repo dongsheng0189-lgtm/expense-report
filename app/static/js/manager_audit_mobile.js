@@ -89,23 +89,23 @@ async function overdueHtml(sid) {
 async function renderPending(body, onSubtotalChange, sid, readOnly = false) {
   body.innerHTML = '<div class="mb-empty-state" style="display:block">載入中…</div>';
   const [{ data }, banner] = await Promise.all([api.auditPending(sid), overdueHtml(sid)]);
-  const tree = readOnly ? [] : (((await listCategories().catch(() => ({ data: {} }))).data || {}).categories || []);
+  const cats = readOnly ? [] : (((await listCategories().catch(() => ({ data: {} }))).data || {}).categories || []);
   const groups = (data && data.groups) || [];
   // 無單據建帳只給主管；經理（readOnly）沒有打勾/交接班，建了也是孤兒單，整段不渲染
   // （見 task brief 裁決①，與桌面 admin_audit.js 一致）。
   const manualHtml = readOnly ? '' : manualEntryToggleHtml();
   if (!groups.length) {
     body.innerHTML = banner + manualHtml + '<div class="mb-empty-state" style="display:block">沒有待稽核單據</div>';
-    if (!readOnly) wireManualEntry(body, onSubtotalChange, sid, tree);
+    if (!readOnly) wireManualEntry(body, onSubtotalChange, sid, cats);
     if (onSubtotalChange) refreshSubtotal(onSubtotalChange, sid);
     return;
   }
   body.innerHTML = banner + manualHtml + groups.map((g) => `
     <div class="mb-day-head"><span class="d">${escapeHtml(g.business_date)}</span>
       <span class="sum">日小計 <b class="num">${formatMoney(g.subtotal)}</b></span></div>
-    <div class="mb-cardlist">${g.items.map((e) => cardHtml(e, tree, readOnly)).join('')}</div>`).join('');
+    <div class="mb-cardlist">${g.items.map((e) => cardHtml(e, cats, readOnly)).join('')}</div>`).join('');
   wireCards(body, onSubtotalChange, sid, readOnly);
-  if (!readOnly) wireManualEntry(body, onSubtotalChange, sid, tree);
+  if (!readOnly) wireManualEntry(body, onSubtotalChange, sid, cats);
   if (onSubtotalChange) refreshSubtotal(onSubtotalChange, sid);
 }
 
@@ -120,14 +120,14 @@ function manualEntryToggleHtml() {
     <div id="mb-au-manual-box"></div>`;
 }
 
-function manualEntryFormHtml(tree) {
+function manualEntryFormHtml(cats) {
   const today = todayTW();
   return `
     <div class="mb-card mb-manual-card">
       <h3>新增單據</h3>
       <div class="mb-field"><label>帳務日</label><input type="date" id="mb-m-date" value="${today}" max="${today}"></div>
       <div class="mb-field-row">
-        <div class="mb-field"><label>分類</label><select id="mb-m-cat">${categoryOptionsHtml(tree, null)}</select></div>
+        <div class="mb-field"><label>分類</label><select id="mb-m-cat">${categoryOptionsHtml(cats, null)}</select></div>
         <div class="mb-field mb-f-amt"><label>金額</label><input inputmode="decimal" id="mb-m-amount" placeholder="金額"></div>
       </div>
       <div class="mb-field"><label>摘要</label><input id="mb-m-summary" placeholder="摘要（可留空）"></div>
@@ -141,14 +141,14 @@ function manualEntryFormHtml(tree) {
     </div>`;
 }
 
-function wireManualEntry(body, onSubtotalChange, sid, tree) {
+function wireManualEntry(body, onSubtotalChange, sid, cats) {
   const openBtn = body.querySelector('#mb-au-manual-open');
   const box = body.querySelector('#mb-au-manual-box');
   if (!openBtn || !box) return;
   openBtn.addEventListener('click', () => {
     if (box.dataset.open === '1') { box.innerHTML = ''; box.dataset.open = ''; return; }
     box.dataset.open = '1';
-    box.innerHTML = manualEntryFormHtml(tree);
+    box.innerHTML = manualEntryFormHtml(cats);
     // 取消/送出的控制流程與桌面版逐字相同，共用 audit_util.js 的 wireManualEntrySubmit；
     // 這裡只傳「手機版查到的欄位元素」跟「手機版的重載方式（多帶 onSubtotalChange/readOnly）」
     // 兩件因平台而異的東西。
@@ -171,7 +171,7 @@ function wireManualEntry(body, onSubtotalChange, sid, tree) {
   });
 }
 
-function cardHtml(e, tree, readOnly = false) {
+function cardHtml(e, cats, readOnly = false) {
   const thumb = e.thumb_url
     ? `<img src="${e.thumb_url}" loading="lazy" class="mb-au-thumb au-thumb" data-zoom="${e.image_url || ''}" alt="收據">`
     : '<span class="mb-au-thumb none">—</span>';
@@ -188,7 +188,7 @@ function cardHtml(e, tree, readOnly = false) {
     </div>`
     : `<div class="mb-au-fields">
       <div class="mb-au-field full"><label>摘要${noReceiptTag}</label><input data-f="summary" placeholder="摘要" value="${escapeHtml(e.summary || '')}"></div>
-      <div class="mb-au-field"><label>分類</label><select data-f="category">${categoryOptionsHtml(tree, e.category_id)}</select></div>
+      <div class="mb-au-field"><label>分類</label><select data-f="category">${categoryOptionsHtml(cats, e.category_id)}</select></div>
       <div class="mb-au-field"><label>金額${mgrEdit}</label><input class="amt num" inputmode="decimal" data-f="amount" value="${e.amount ?? ''}"></div>
       <div class="mb-au-field full"><label>備註</label><input data-f="note" maxlength="200" placeholder="備註（可留空）" value="${escapeHtml(e.note || '')}"></div>
     </div>`;

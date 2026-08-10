@@ -25,16 +25,16 @@ export async function renderConfirmPane(container, { onCountChange } = {}) {
   container.querySelector('#mb-confirm-refresh').addEventListener('click', () => renderConfirmPane(container, { onCountChange }));
 
   const [{ data }, { data: cat }] = await Promise.all([listPending(), listCategories()]);
-  const tree = cat.categories || [];
+  const cats = cat.categories || [];
 
   container.querySelector('#mb-noreceipt').addEventListener('click', () => {
-    showNoReceiptForm(container, tree, () => renderConfirmPane(container, { onCountChange }));
+    showNoReceiptForm(container, cats, () => renderConfirmPane(container, { onCountChange }));
   });
 
   const list = container.querySelector('#mb-confirm-list');
   const items = data.expenses || [];
   const report = () => { if (onCountChange) onCountChange(list.querySelectorAll('.mb-card:not(.sent)').length); };
-  items.forEach((e) => list.appendChild(cardFor(e, tree, report)));
+  items.forEach((e) => list.appendChild(cardFor(e, cats, report)));
   container.querySelector('#mb-confirm-empty').style.display = items.length ? 'none' : 'block';
   report();
 }
@@ -63,7 +63,7 @@ function thumbWrapHtml(e, dotCls, dotTitle, pulse) {
 
 // 建一張確認卡：pending_ocr 骨架卡／正常可編輯卡／ocr_failed 卡。
 // change/submit/del/reocr 邏輯沿用原 showPendingView（table 版）45-127 行的做法。
-function cardFor(e, tree, report) {
+function cardFor(e, cats, report) {
   const card = document.createElement('div');
   card.className = 'mb-card';
   card.dataset.id = String(e.id);
@@ -121,7 +121,7 @@ function cardFor(e, tree, report) {
   let inflight = Promise.resolve();
 
   const catSelect = card.querySelector('[data-f="category"]');
-  catSelect.innerHTML = categoryOptionsHtml(tree, e.category_id);
+  catSelect.innerHTML = categoryOptionsHtml(cats, e.category_id);
   catSelect.addEventListener('change', () => {
     setErr('');
     const categoryId = catSelect.value === '' ? null : Number(catSelect.value);
@@ -211,7 +211,7 @@ function wireThumbZoom(card) {
 }
 
 // 無單據建帳表單卡：確認區內展開/收合，沿用 noReceipt API + 可選佐證照（Camera 記憶體不落地）。
-function showNoReceiptForm(container, tree, onDone) {
+function showNoReceiptForm(container, cats, onDone) {
   const formEl = container.querySelector('#mb-noreceipt-form');
   formEl.innerHTML = `
     <div class="mb-card mb-manual-card" id="mb-manual-card">
@@ -237,7 +237,7 @@ function showNoReceiptForm(container, tree, onDone) {
       </div>
       <div class="pd-row-err" id="mb-nr-err"></div>
     </div>`;
-  formEl.querySelector('#mb-nr-category').innerHTML = categoryOptionsHtml(tree, null);
+  formEl.querySelector('#mb-nr-category').innerHTML = categoryOptionsHtml(cats, null);
   const err = formEl.querySelector('#mb-nr-err');
 
   const amtInput = formEl.querySelector('#mb-nr-amount');

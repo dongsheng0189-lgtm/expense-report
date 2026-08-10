@@ -208,7 +208,7 @@ async function renderPending(body, sid, { readOnly = false } = {}) {
   body.innerHTML = '載入中…';
   const [{ data }, banner] = await Promise.all([api.auditPending(sid), overdueBannerHtml(sid)]);
   // 分類下拉僅可編輯（主管）需要；經理唯讀顯示分類名、不抓清單。
-  const tree = readOnly
+  const cats = readOnly
     ? []
     : (((await listCategories().catch(() => ({ data: {} }))).data || {}).categories || []);
   const groups = (data && data.groups) || [];
@@ -225,7 +225,7 @@ async function renderPending(body, sid, { readOnly = false } = {}) {
         <table class="wk-audit-table"><thead><tr>
           <th>單號</th><th>圖</th><th>建立</th><th>建立者</th><th>摘要</th><th>分類</th><th>金額</th><th>備註</th><th>燈</th><th></th>
         </tr></thead><tbody>
-        ${g.items.map((e) => rowHtml(e, tree, readOnly)).join('')}
+        ${g.items.map((e) => rowHtml(e, cats, readOnly)).join('')}
         </tbody></table>
         </div>
       </div>`).join('');
@@ -233,7 +233,7 @@ async function renderPending(body, sid, { readOnly = false } = {}) {
     wireTrails(body, 10);
   }
   if (!readOnly) {
-    wireManualEntry(body, sid, tree);
+    wireManualEntry(body, sid, cats);
     // 交班/結班 action bar 僅主管可操作；經理唯讀不 append（無交班/結班/即時小計）。
     body.appendChild(actionBar(sid, body));
   }
@@ -251,14 +251,14 @@ function manualEntryToggleHtml() {
     <div id="au-manual-box"></div>`;
 }
 
-function manualEntryFormHtml(tree) {
+function manualEntryFormHtml(cats) {
   const today = todayTW();
   return `
     <div class="ap-form au-manual-form">
       <label>帳務日<input type="date" id="au-m-date" value="${today}" max="${today}"></label>
       <label>金額<input inputmode="decimal" id="au-m-amount" placeholder="金額"></label>
       <input id="au-m-summary" placeholder="摘要（可留空）">
-      <select id="au-m-cat">${categoryOptionsHtml(tree, null)}</select>
+      <select id="au-m-cat">${categoryOptionsHtml(cats, null)}</select>
       <input id="au-m-reason" placeholder="原因（可留空）">
       <input id="au-m-note" placeholder="備註（可留空）" maxlength="200">
       <button class="wk-btn wk-btn-primary" id="au-m-submit" type="button">送出</button>
@@ -267,14 +267,14 @@ function manualEntryFormHtml(tree) {
     </div>`;
 }
 
-function wireManualEntry(body, sid, tree) {
+function wireManualEntry(body, sid, cats) {
   const openBtn = body.querySelector('#au-manual-open');
   const box = body.querySelector('#au-manual-box');
   if (!openBtn || !box) return;
   openBtn.addEventListener('click', () => {
     if (box.dataset.open === '1') { box.innerHTML = ''; box.dataset.open = ''; return; }
     box.dataset.open = '1';
-    box.innerHTML = manualEntryFormHtml(tree);
+    box.innerHTML = manualEntryFormHtml(cats);
     // 取消/送出的控制流程與手機版逐字相同，共用 audit_util.js 的 wireManualEntrySubmit；
     // 這裡只傳「桌面版查到的欄位元素」跟「桌面版的重載方式」兩件因平台而異的東西。
     wireManualEntrySubmit({
@@ -334,7 +334,7 @@ function actionBar(sid, body) {
   return bar;
 }
 
-function rowHtml(e, tree, readOnly = false) {
+function rowHtml(e, cats, readOnly = false) {
   const thumb = e.thumb_url
     ? `<img src="${e.thumb_url}" loading="lazy" width="48" class="au-thumb" data-zoom="${e.image_url || ''}">`
     : '—';
@@ -343,7 +343,7 @@ function rowHtml(e, tree, readOnly = false) {
     : `<input value="${escapeHtml(e.summary || '')}" placeholder="摘要" data-f="summary" class="wk-input">`;
   const catCell = readOnly
     ? escapeHtml(e.category_name || '未分類')
-    : `<select data-f="category">${categoryOptionsHtml(tree, e.category_id)}</select>${lastModTag(e, 'category')}`;
+    : `<select data-f="category">${categoryOptionsHtml(cats, e.category_id)}</select>${lastModTag(e, 'category')}`;
   const amtCell = readOnly
     ? (e.amount == null ? '' : formatMoney(e.amount))
     : `<input value="${e.amount ?? ''}" inputmode="decimal" data-f="amount" class="wk-input">`;
