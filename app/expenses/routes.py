@@ -341,8 +341,10 @@ def categories():
 
 @expense_bp.get("/submitted")
 def submitted():
-    """員工唯讀複查區：本人這一班已送出、主管尚未交/結班的單。
-    界定＝本人 + submitted/Expense.CHECKED_STATUSES + handover_id 空 + submitted_at 晚於本店最近一次 handover。
+    """員工唯讀複查區：本店這一班已送出、主管尚未交/結班的單（不分帳號——門市是共用
+    手機多人輪班，員工要能看到同事送的單）。主管自建的單排除：那是主管的帳，員工不該看到。
+    界定＝本店 + 非主管自建 + submitted/Expense.CHECKED_STATUSES + handover_id 空
+    + submitted_at 晚於本店最近一次 handover。
     交班與結班都建 Handover，故兩者一致地以時間界清空複查區（含主管沒核到的 submitted）。"""
     user = current_user()
     if user is None:
@@ -352,8 +354,8 @@ def submitted():
     # 已打勾的狀態集合＝CHECKED_STATUSES（audited/reconciled/rejected）：會計在主管結班前
     # 就核銷/退回時，該筆仍屬於「本班未交班」，不能提早從複查區消失（清空時機只有 handover）。
     q = (Expense.query
-         .filter(Expense.created_by == user.id,
-                 Expense.store_id == user.store_id,
+         .filter(Expense.store_id == user.store_id,
+                 Expense.is_manager_entry.is_(False),
                  Expense.status.in_(("submitted",) + Expense.CHECKED_STATUSES),
                  Expense.handover_id.is_(None)))
     if last is not None:

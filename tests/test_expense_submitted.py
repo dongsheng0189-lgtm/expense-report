@@ -32,7 +32,9 @@ def _mk(sid, uid, status, amt, submitted_at, handover_id=None, day_seq=1,
                    category_id=category_id, image_key=image_key)
 
 
-def test_lists_own_submitted_and_audited(app):
+def test_lists_store_wide_submitted_and_audited(app):
+    """複查區改本店不分帳號（稽核與分類五項調整設計文件第 5 項）：
+    同店同事 uid2 送的單現在也要列出，非本人也不再被濾掉。"""
     r2mod._mock_singleton = None
     sid, uid, uid2 = _seed(app)
     with app.app_context():
@@ -42,12 +44,12 @@ def test_lists_own_submitted_and_audited(app):
             _mk(sid, uid, "audited", 200, now, day_seq=2),
             _mk(sid, uid, "draft", 300, None, day_seq=None),        # 不列
             _mk(sid, uid, "pending_ocr", 0, None, day_seq=None),    # 不列
-            _mk(sid, uid2, "submitted", 999, now, day_seq=3),       # 他人不列
+            _mk(sid, uid2, "submitted", 999, now, day_seq=3),       # 同店同事也列
         ]); db.session.commit()
     c = _client(app, uid)
     body = c.get("/expenses/submitted").get_json()
     assert body["status"] == "ok"
-    assert sorted(e["amount"] for e in body["expenses"]) == [100.0, 200.0]
+    assert sorted(e["amount"] for e in body["expenses"]) == [100.0, 200.0, 999.0]
 
 
 def test_excludes_handed_over(app):
