@@ -126,7 +126,8 @@ def edit(eid):
     if is_period_closed(e.period_id, now):
         return jsonify(status="error", message="period_closed"), 409
     data = request.get_json(silent=True) or {}
-    before = snapshot(e)
+    # include_summary=True：只有主管稽核這個端點改摘要要留軌跡（見 app/audit/log.py:snapshot 說明）。
+    before = snapshot(e, include_summary=True)
     if "category_id" in data:
         e.category_id = _valid_category_id(data["category_id"])
     if "amount" in data:
@@ -141,7 +142,11 @@ def edit(eid):
         if err:
             return jsonify(status="error", message=err), 400
         e.note = note
-    if log_edit_if_changed(e, current_user().id, before):
+    if "summary" in data:
+        # 主管改摘要（留軌跡，同金額/分類/備註）；沿用 Text 型別，不驗長度，只 strip 空白。
+        s = (data["summary"] or "").strip()
+        e.summary = s or None
+    if log_edit_if_changed(e, current_user().id, before, include_summary=True):
         e.is_modified_by_manager = True
     db.session.commit()
     return jsonify(status="ok")

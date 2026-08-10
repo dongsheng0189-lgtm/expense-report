@@ -108,13 +108,16 @@ function cardHtml(e, tree, readOnly = false) {
   const reject = e.is_rejected
     ? `<div class="mb-au-flag"><span>會計退回：${escapeHtml(e.reject_reason || '')}</span></div>` : '';
   const mgrEdit = e.is_modified_by_manager ? ' <span class="chip chip-warn">主管改</span>' : '';
+  const noReceiptTag = e.is_no_receipt ? ' <span class="au-mod">無單據</span>' : '';
   const fields = readOnly
     ? `<div class="mb-au-fields">
+      <div class="mb-au-field full"><label>摘要</label><span class="mb-au-ro-val">${escapeHtml(e.summary || '')}${noReceiptTag}</span></div>
       <div class="mb-au-field"><label>分類</label><span class="mb-au-ro-val">${escapeHtml(e.category_name || '未分類')}</span></div>
       <div class="mb-au-field"><label>金額${mgrEdit}</label><span class="mb-au-ro-val num">${e.amount == null ? '' : formatMoney(e.amount)}</span></div>
       <div class="mb-au-field full"><label>備註</label><span class="mb-au-ro-val">${escapeHtml(e.note || '')}</span></div>
     </div>`
     : `<div class="mb-au-fields">
+      <div class="mb-au-field full"><label>摘要${noReceiptTag}</label><input data-f="summary" placeholder="摘要" value="${escapeHtml(e.summary || '')}"></div>
       <div class="mb-au-field"><label>分類</label><select data-f="category">${categoryOptionsHtml(tree, e.category_id)}</select></div>
       <div class="mb-au-field"><label>金額${mgrEdit}</label><input class="amt num" inputmode="decimal" data-f="amount" value="${e.amount ?? ''}"></div>
       <div class="mb-au-field full"><label>備註</label><input data-f="note" maxlength="200" placeholder="備註（可留空）" value="${escapeHtml(e.note || '')}"></div>
@@ -131,7 +134,6 @@ function cardHtml(e, tree, readOnly = false) {
         <div class="mb-au-byline">${escapeHtml(e.created_by_name || '')} · ${formatDateTimeTW(e.created_at)}</div></div>
     </div>
     ${reject}
-    <div class="mb-au-summary">${escapeHtml(e.summary || '')}${e.is_no_receipt ? ' <span class="au-mod">無單據</span>' : ''}</div>
     ${fields}
     <div class="mb-au-light">${lightLabel(e.light)}</div>
     ${e.has_audit_log ? '<button class="mb-au-hist-toggle" data-act="hist" type="button">▶ 歷程</button><div class="mb-au-hist" hidden></div>' : ''}
@@ -157,6 +159,7 @@ function wireCards(body, onSubtotalChange, sid, readOnly = false) {
     const err = card.querySelector('[data-f="err"]');
     const cat = card.querySelector('[data-f="category"]');
     const note = card.querySelector('[data-f="note"]');
+    const summary = card.querySelector('[data-f="summary"]');
     cat.addEventListener('change', async () => {
       err.textContent = '';
       const categoryId = cat.value === '' ? null : Number(cat.value);
@@ -170,15 +173,21 @@ function wireCards(body, onSubtotalChange, sid, readOnly = false) {
         if (status !== 200) err.textContent = auditErrMsg(status, data, '備註儲存失敗');
       } catch { err.textContent = '備註儲存失敗'; }
     });
+    summary.addEventListener('change', async () => {
+      err.textContent = '';
+      try { const { status, data } = await api.auditEdit(id, { summary: summary.value }, sid);
+        if (status !== 200) err.textContent = auditErrMsg(status, data, '摘要儲存失敗');
+      } catch { err.textContent = '摘要儲存失敗'; }
+    });
     card.querySelector('[data-act="check"]').addEventListener('click', async () => {
       err.textContent = '';
       const parsed = parseAmountInput(card.querySelector('[data-f="amount"]').value);
       if (!parsed.valid) { err.textContent = '金額格式不正確'; return; }
       const categoryId = cat.value === '' ? null : Number(cat.value);
       try {
-        const editRes = await api.auditEdit(id, { amount: parsed.value, category_id: categoryId, note: note.value }, sid);
+        const editRes = await api.auditEdit(id, { amount: parsed.value, category_id: categoryId, note: note.value, summary: summary.value }, sid);
         if (editRes.status !== 200) {
-          err.textContent = auditErrMsg(editRes.status, editRes.data, '金額/分類/備註儲存失敗');
+          err.textContent = auditErrMsg(editRes.status, editRes.data, '金額/分類/備註/摘要儲存失敗');
           return;
         }
         const { status, data } = await api.auditCheck(id, sid);

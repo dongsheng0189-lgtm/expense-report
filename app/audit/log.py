@@ -20,25 +20,33 @@ def log_changes(before, after, cat_names):
     return out
 
 
-def _amt_cat(expense):
-    return {
+def _amt_cat(expense, include_summary=False):
+    d = {
         "amount": float(expense.amount) if expense.amount is not None else None,
         "category_id": expense.category_id,
         "note": expense.note,
     }
+    if include_summary:
+        d["summary"] = expense.summary
+    return d
 
 
-def snapshot(expense):
-    """在改動前呼叫，取金額/分類/備註快照。"""
-    return _amt_cat(expense)
+def snapshot(expense, include_summary=False):
+    """在改動前呼叫，取金額/分類/備註快照。include_summary=True 才一併納入摘要——
+    目前只有主管稽核（app/audit/routes.py edit()）改摘要要留軌跡；員工在送出前改草稿摘要
+    （修正 OCR 辨識結果）不算需要軌跡的動作，維持原行為（見 test_expense_audit_log.py
+    test_employee_patch_summary_only_no_log），呼叫端不指定就跟以前一樣不含摘要。"""
+    return _amt_cat(expense, include_summary=include_summary)
 
 
-def log_edit_if_changed(expense, actor_user_id, before):
-    """before 為改動前 snapshot；與現值不同（含備註）才寫一筆 edit，軌跡完整看得到。
+def log_edit_if_changed(expense, actor_user_id, before, include_summary=False):
+    """before 為改動前 snapshot；與現值不同才寫一筆 edit，軌跡完整看得到。
+    include_summary 要跟產生 before 時的 snapshot() 呼叫一致，否則 before/after 的
+    key 對不上，會被誤判成「有改動」或漏抓真正的改動。
     回傳值＝金額/分類是否有變動——只有這個才算「主管改過金額/分類」，
-    單純改備註不算，不能牽動 last_modified_fields／is_modified_by_manager，
-    不然主管稽核清單的「主管改」標籤/燈號會被備註改動誤觸發。"""
-    after = _amt_cat(expense)
+    單純改備註/摘要不算，不能牽動 last_modified_fields／is_modified_by_manager，
+    不然主管稽核清單的「主管改」標籤/燈號會被備註/摘要改動誤觸發。"""
+    after = _amt_cat(expense, include_summary=include_summary)
     if after == before:
         return False
     ts = datetime.now(timezone.utc)

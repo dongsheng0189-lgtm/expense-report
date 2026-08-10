@@ -1105,7 +1105,6 @@ html[data-fs="lg"] .mb-fs-btn{ font-size:21px; }
 .mb-au-meta{ flex:1; min-width:0; }
 .mb-au-docno{ font-weight:700; font-size:calc(15.5px * var(--mb-fs)); letter-spacing:.2px; font-variant-numeric:tabular-nums; }
 .mb-au-byline{ font-size:calc(13px * var(--mb-fs)); color:var(--wk-faint); margin-top:2px; }
-.mb-au-summary{ font-size:calc(15.5px * var(--mb-fs)); color:var(--wk-ink); }
 .mb-au-flag{ display:flex; gap:8px; align-items:flex-start; font-size:calc(13.5px * var(--mb-fs)); font-weight:600;
   background:var(--wk-bad-soft); color:var(--wk-bad-ink);
   border:1px solid color-mix(in srgb, var(--wk-bad) 30%, transparent); border-radius:var(--wk-radius-sm); padding:8px 10px; }

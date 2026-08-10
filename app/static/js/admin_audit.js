@@ -272,6 +272,9 @@ function rowHtml(e, tree, readOnly = false) {
   const thumb = e.thumb_url
     ? `<img src="${e.thumb_url}" loading="lazy" width="48" class="au-thumb" data-zoom="${e.image_url || ''}">`
     : '—';
+  const summaryCell = readOnly
+    ? escapeHtml(e.summary || '')
+    : `<input value="${escapeHtml(e.summary || '')}" placeholder="摘要" data-f="summary" class="wk-input">`;
   const catCell = readOnly
     ? escapeHtml(e.category_name || '未分類')
     : `<select data-f="category">${categoryOptionsHtml(tree, e.category_id)}</select>${lastModTag(e, 'category')}`;
@@ -291,7 +294,7 @@ function rowHtml(e, tree, readOnly = false) {
     <td>${thumb}</td>
     <td class="au-time">${formatDateTimeTW(e.created_at)}</td>
     <td>${escapeHtml(e.created_by_name || '')}</td>
-    <td>${escapeHtml(e.summary || '')}</td>
+    <td>${summaryCell}</td>
     <td>${catCell}</td>
     <td>${amtCell}</td>
     <td>${noteCell}</td>
@@ -306,6 +309,7 @@ function wireRows(body, sid) {
     const err = tr.querySelector('[data-f="err"]');
     const cat = tr.querySelector('[data-f="category"]');
     const note = tr.querySelector('[data-f="note"]');
+    const summary = tr.querySelector('[data-f="summary"]');
     const thumbEl = tr.querySelector('.au-thumb');
     if (thumbEl) thumbEl.addEventListener('click', () => openImageLightbox(thumbEl.dataset.zoom));
     cat.addEventListener('change', async () => {
@@ -323,6 +327,13 @@ function wireRows(body, sid) {
         if (status !== 200) err.textContent = auditErrMsg(status, data, '備註儲存失敗');
       } catch { err.textContent = '備註儲存失敗'; }
     });
+    summary.addEventListener('change', async () => {
+      err.textContent = '';
+      try {
+        const { status, data } = await api.auditEdit(id, { summary: summary.value }, sid);
+        if (status !== 200) err.textContent = auditErrMsg(status, data, '摘要儲存失敗');
+      } catch { err.textContent = '摘要儲存失敗'; }
+    });
     tr.querySelector('[data-act="check"]').addEventListener('click', async () => {
       err.textContent = '';
       const parsed = parseAmountInput(tr.querySelector('[data-f="amount"]').value);
@@ -330,10 +341,10 @@ function wireRows(body, sid) {
       const categoryId = cat.value === '' ? null : Number(cat.value);
       try {
         const editRes = await api.auditEdit(
-          id, { amount: parsed.value, category_id: categoryId, note: note.value }, sid,
+          id, { amount: parsed.value, category_id: categoryId, note: note.value, summary: summary.value }, sid,
         );
         if (editRes.status !== 200) {
-          err.textContent = auditErrMsg(editRes.status, editRes.data, '金額/分類/備註儲存失敗');
+          err.textContent = auditErrMsg(editRes.status, editRes.data, '金額/分類/備註/摘要儲存失敗');
           return;
         }
         const { status, data } = await api.auditCheck(id, sid);

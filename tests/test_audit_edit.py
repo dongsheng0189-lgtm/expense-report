@@ -91,6 +91,26 @@ def test_manager_edit_open_period_still_works(app):
         assert float(e.amount) == 120.0 and e.is_modified_by_manager is True
 
 
+def test_manager_can_edit_summary(app):
+    """主管稽核時要能改摘要（使用者需求）。"""
+    mgr_id, sub_id, _ = _seed(app)
+    c = _client(app, mgr_id)
+    r = c.patch(f"/audit/{sub_id}", json={"summary": "改過的摘要"})
+    assert r.status_code == 200
+    with app.app_context():
+        assert db.session.get(Expense, sub_id).summary == "改過的摘要"
+
+
+def test_summary_change_recorded_in_audit_log(app):
+    """改摘要要留下軌跡，與金額/分類/備註一致。"""
+    mgr_id, sub_id, _ = _seed(app)
+    c = _client(app, mgr_id)
+    c.patch(f"/audit/{sub_id}", json={"summary": "新摘要"})
+    with app.app_context():
+        rows = AuditLog.query.filter_by(expense_id=sub_id, action="edit").all()
+        assert len(rows) == 1
+
+
 def test_manager_edit_cross_store_forbidden(app):
     mgr_id, sub_id, _ = _seed(app)
     with app.app_context():
