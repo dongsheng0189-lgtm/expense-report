@@ -18,6 +18,11 @@ from app.expenses.amount import parse_amount
 from app.expenses.note import validate_note
 
 
+# 單據歷程要匿名的動作：全是「會計」做的事。用動作清單而非查 actor 現在的角色——
+# 角色會變（先前發生過「會計角色改掉後自建單判斷失準」的事故），動作本身才是不變的事實。
+_ACCOUNTANT_LOG_ACTIONS = {"reject", "reconcile", "move_period"}
+
+
 def _make_key(store_id):
     yyyymm = datetime.now(timezone.utc).strftime("%Y%m")
     return f"expenses/{store_id}/{yyyymm}/{uuid.uuid4().hex}.jpg"
@@ -128,10 +133,11 @@ def logs(eid):
                 cids.add(j["category_id"])
     cat_names = ({c.id: c.name for c in Category.query.filter(Category.id.in_(cids)).all()}
                  if cids else {})
-    # 退回（reject）不顯示是哪個會計退的：使用者要求只寫「退回」。
+    # 會計的動作（退回/核銷/挪期）一律不顯示是哪個會計做的：只匿名退回不夠，
+    # 主管看到核銷那一列帶著會計姓名，還是能反推出退回者是誰。
     # 在後端就不給名字，姓名根本不離開伺服器，比前端隱藏安全。
     return jsonify(status="ok", logs=[
-        {"actor_name": None if r.action == "reject" else names.get(r.actor_user_id),
+        {"actor_name": None if r.action in _ACCOUNTANT_LOG_ACTIONS else names.get(r.actor_user_id),
          "ts": iso_utc(r.ts), "action": r.action,
          "changes": log_changes(r.before_json, r.after_json, cat_names)}
         for r in rows

@@ -134,3 +134,40 @@ def test_reject_log_hides_actor_name(app):
     rows = {r["action"]: r for r in c.get(f"/expenses/{ids['eid']}/logs").get_json()["logs"]}
     assert rows["reject"]["actor_name"] is None
     assert rows["check"]["actor_name"] is not None   # 其他動作照常有名字
+
+
+def _seed_with_all_accountant_actions(app):
+    """再建一組 seed：涵蓋會計的三個動作（reject／reconcile／move_period）＋主管的 check/edit，
+    驗證匿名範圍擴大到「會計的所有動作」（§1b 使用者裁決）。
+    用相對於現在的時間，理由同 _seed_with_reject：不寫死日期，免得隨台灣日曆漂移撞到保留邊界。"""
+    ids = _seed(app)
+    with app.app_context():
+        acc = User(name="acc", role="accountant", store_id=ids["store"]); acc.set_password("1234")
+        db.session.add(acc); db.session.commit()
+        now = datetime.now(timezone.utc)
+        db.session.add_all([
+            AuditLog(expense_id=ids["eid"], actor_user_id=acc.id, action="reject",
+                     before_json={"status": "audited"}, after_json={"status": "rejected"},
+                     ts=now - timedelta(minutes=15)),
+            AuditLog(expense_id=ids["eid"], actor_user_id=acc.id, action="reconcile",
+                     before_json=None, after_json={"status": "reconciled"},
+                     ts=now - timedelta(minutes=10)),
+            AuditLog(expense_id=ids["eid"], actor_user_id=acc.id, action="move_period",
+                     before_json={"period_id": 1}, after_json={"period_id": 2},
+                     ts=now - timedelta(minutes=5)),
+        ])
+        db.session.commit()
+    return ids
+
+
+def test_accountant_actions_all_hide_actor_name(app):
+    """會計的動作全部匿名：reject／reconcile／move_period 都不給姓名，主管的 check／edit 照舊顯示姓名。
+    理由（§1b）：只匿名 reject 不夠——主管看到 reconcile 那一列帶著會計姓名，還是能反推出退回者是誰。"""
+    ids = _seed_with_all_accountant_actions(app)
+    c = _client(app, ids["mgr"])
+    rows = {r["action"]: r for r in c.get(f"/expenses/{ids['eid']}/logs").get_json()["logs"]}
+    assert rows["reject"]["actor_name"] is None
+    assert rows["reconcile"]["actor_name"] is None
+    assert rows["move_period"]["actor_name"] is None
+    assert rows["check"]["actor_name"] is not None
+    assert rows["edit"]["actor_name"] is not None
