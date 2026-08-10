@@ -13,7 +13,7 @@ from app.reconcile import reconcile_bp
 from app.reconcile.serialize import serialize_reconcile_item
 from app.expenses.amount import parse_amount
 from app.expenses.tasks import _valid_category_id
-from app.expenses.logic import next_day_seq, format_doc_no
+from app.expenses.logic import next_day_seq, format_doc_no, TW_TZ
 # is_period_closed 用 local import（見各端點內），避免 app.periods.service 頂層
 # import app.expenses.logic 觸發的循環引用（app.expenses → app.audit → app.periods）。
 
@@ -332,6 +332,13 @@ def manual():
     bd = _parse_date(data.get("business_date"))
     if bd is None:
         return jsonify(status="error", message="business_date required"), 400
+    # 上界要在後端擋（理由同 app/audit/routes.py manual_entry() 的同名檢查）：本頁 <input max>
+    # 只是 UI 提示，click handler 不會等 form validation。放行的話下面 get_or_create_period
+    # 會生出一列未來期別，永久留在會計自己的月結管理與月報表期別下拉，沒有任何 UI 刪得掉；
+    # 那筆真實金額也會被停在未來期，不出現在任何當期月報表——是靜默的財務數字缺漏。
+    # 帳務日依台灣日曆日，用 UTC 判斷會在台灣早上 8 點前誤擋「今天」。
+    if bd > datetime.now(TW_TZ).date():
+        return jsonify(status="error", message="business_date_future"), 400
     raw_summary = data.get("summary")
     if raw_summary is not None and not isinstance(raw_summary, str):
         # 非字串（如 int/list/dict）不可直接 .strip() → AttributeError → 500，

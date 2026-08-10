@@ -1,5 +1,5 @@
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 import pytest
 from app.extensions import db
 from app.models import Store, User, Device, Expense, Category, AccountingPeriod
@@ -142,3 +142,46 @@ def test_manual_unauthenticated_401(client, app, store_id, cat_id):
         "summary": "x", "amount": 100, "category_id": cat_id,
     })
     assert r.status_code == 401
+
+
+def _tw_today():
+    """台灣當下日期；帳務日依台灣日曆日（見鐵律），不可寫死——本專案有一批
+    hardcode 日期的測試會隨日曆漂移，同一個坑不再踩。"""
+    return datetime.now(timezone(timedelta(hours=8))).date()
+
+
+def test_manual_rejects_future_business_date(client, app, store_id, cat_id):
+    """未來帳務日要在後端擋。前端 <input max> 只影響 :invalid 與日期選擇器 UI，本專案
+    送出走的是 click handler、沒有 form validation 會執行它，桌面瀏覽器直接鍵入年份
+    就能超過 max。放行的後果不只是多一張單：下面的 get_or_create_period 會憑空生出
+    一列未來期別，永久留在會計自己的月結管理與月報表期別下拉，沒有任何 UI 刪得掉；
+    那筆真實金額也會被停在未來期，不出現在任何當期月報表——是靜默的財務數字缺漏。"""
+    login_accountant(client, app)
+    with app.app_context():
+        before_periods = AccountingPeriod.query.count()
+        before_expenses = Expense.query.count()
+    bd = _tw_today() + timedelta(days=365)
+    r = client.post("/reconcile/manual", json={
+        "store_id": store_id, "business_date": bd.isoformat(),
+        "summary": "誤植未來日期", "amount": 100, "category_id": cat_id,
+    })
+    assert r.status_code == 400
+    assert r.get_json()["message"] == "business_date_future"
+    with app.app_context():
+        assert Expense.query.count() == before_expenses
+        assert AccountingPeriod.query.count() == before_periods, "不可留下憑空生出的未來期別"
+
+
+def test_manual_allows_today_business_date(client, app, store_id, cat_id):
+    """帳務日＝今天（台灣日曆日）仍要能正常建單，確保上界檢查沒有誤擋當天。"""
+    login_accountant(client, app)
+    bd = _tw_today()
+    r = client.post("/reconcile/manual", json={
+        "store_id": store_id, "business_date": bd.isoformat(),
+        "summary": "今天補登", "amount": 100, "category_id": cat_id,
+    })
+    assert r.status_code == 200
+    eid = r.get_json()["id"]
+    with app.app_context():
+        e = db.session.get(Expense, eid)
+        assert e.business_date == bd

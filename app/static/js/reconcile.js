@@ -6,7 +6,7 @@ import { renderLearning } from './learning_pane.js';
 import { escapeHtml, isValidPin } from './admin_util.js';
 import { categoryOptionsHtml, parseAmountInput, lightLabel } from './expenses_util.js';
 import { openImageLightbox } from './lightbox.js';
-import { formatDateTimeTW } from './audit_util.js';
+import { formatDateTimeTW, todayTW } from './audit_util.js';
 import { wkConfirm, wkPrompt } from './wk_modal.js';
 
 const root = () => document.getElementById('modal-root');
@@ -37,6 +37,7 @@ const ERR_MSG = {
   end_before_start: '結束日不可早於起始日',
   would_invert_next: '會使下一期起訖顛倒',
   bad_date: '日期格式不正確',
+  business_date_future: '帳務日不能選未來日期',
 };
 
 // 期間狀態 → 徽章文案（純函式，供測試）。
@@ -407,10 +408,12 @@ export async function showReconcilePanel(identity) {
   }
 
   function manualFormHtml() {
+    // max：帳務日不可選未來日期（後端同守門，見 app/reconcile/routes.py manual()）。
+    const today = todayTW();
     return `
       <div class="ap-form rc-manual-form">
         <select id="rc-m-store">${storeSelectForManualHtml()}</select>
-        <input type="date" id="rc-m-date">
+        <input type="date" id="rc-m-date" max="${today}">
         <input type="text" id="rc-m-summary" placeholder="摘要">
         <input type="text" id="rc-m-amount" placeholder="金額" inputmode="decimal">
         <select id="rc-m-cat">${categoryOptionsHtml(state.categories, null)}</select>
