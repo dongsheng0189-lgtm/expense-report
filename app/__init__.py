@@ -26,6 +26,11 @@ def create_app(config_object=None):
 
     from app import models  # noqa: F401  確保 models 被載入註冊
 
+    # 請求耗時觀測（診斷「冷啟動卡住」用）。gunicorn 預設 access log 不含耗時欄位，
+    # 而「慢」不產生 error log，所以不埋這個就查不到任何線索。詳見 app/timing.py。
+    from app.timing import init_request_timing
+    init_request_timing(app)
+
     @app.get("/health")
     def health():
         return jsonify(status="ok")

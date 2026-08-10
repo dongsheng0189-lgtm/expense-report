@@ -21,3 +21,11 @@ keepalive = 2
 accesslog = "-"
 errorlog = "-"
 loglevel = os.environ.get("GUNICORN_LOGLEVEL", "info")
+
+# access log 格式＝gunicorn 預設 + 最後兩欄耗時：%(D)s 微秒、%(L)s 秒（小數）。
+# 預設格式**不含任何耗時欄位**，所以「請求很慢」在 log 裡完全看不到——而慢不會產生
+# error log，這正是「PWA 卡住 5 秒但 service / db 都查不到 error」的原因。
+# 有了這兩欄就能直接在 Zeabur log 裡看出是哪一個請求慢、慢多久。
+access_log_format = (
+    '%(h)s %(l)s %(u)s %(t)s "%(r)s" %(s)s %(b)s "%(f)s" "%(a)s" %(D)sus %(L)ss'
+)
