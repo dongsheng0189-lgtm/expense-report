@@ -69,6 +69,7 @@ export const api = {
   auditUndo: (storeId) => req('POST', '/audit/handover/undo', { store_id: storeId }),
   auditHandoverItems: (hid, storeId) => req('GET', withStore(`/audit/handover/${hid}/items`, storeId)),
   auditOpenItems: (storeId) => req('GET', withStore('/audit/open-items', storeId)),
+  managerManualEntry: (body) => req('POST', '/audit/manual-entry', body),
   auditDays: (storeId) => req('GET', withStore('/audit/days', storeId)),
   auditSummaryDates: (storeId) => req('GET', withStore('/audit/summary-dates', storeId)),
   expenseLogs: (id) => req('GET', `/expenses/${id}/logs`),

@@ -5,7 +5,10 @@ import { api } from './admin_api.js';
 import { listCategories } from './expenses_api.js';
 import { escapeHtml } from './admin_util.js';
 import { categoryOptionsHtml, lightLabel, parseAmountInput } from './expenses_util.js';
-import { formatMoney, formatDateTimeTW, status_label, renderTrailRows, auditErrMsg, showResubmitTag } from './audit_util.js';
+import {
+  formatMoney, formatDateTimeTW, status_label, renderTrailRows, auditErrMsg, showResubmitTag,
+  todayTW, buildManualEntryPayload, manualEntryErrMsg,
+} from './audit_util.js';
 import { openImageLightbox } from './lightbox.js';
 import { wkConfirm } from './wk_modal.js';
 
@@ -88,17 +91,87 @@ async function renderPending(body, onSubtotalChange, sid, readOnly = false) {
   const [{ data }, banner] = await Promise.all([api.auditPending(sid), overdueHtml(sid)]);
   const tree = readOnly ? [] : (((await listCategories().catch(() => ({ data: {} }))).data || {}).categories || []);
   const groups = (data && data.groups) || [];
+  // 無單據建帳只給主管；經理（readOnly）沒有打勾/交接班，建了也是孤兒單，整段不渲染
+  // （見 task brief 裁決①，與桌面 admin_audit.js 一致）。
+  const manualHtml = readOnly ? '' : manualEntryToggleHtml();
   if (!groups.length) {
-    body.innerHTML = banner + '<div class="mb-empty-state" style="display:block">沒有待稽核單據</div>';
+    body.innerHTML = banner + manualHtml + '<div class="mb-empty-state" style="display:block">沒有待稽核單據</div>';
+    if (!readOnly) wireManualEntry(body, onSubtotalChange, sid, tree);
     if (onSubtotalChange) refreshSubtotal(onSubtotalChange, sid);
     return;
   }
-  body.innerHTML = banner + groups.map((g) => `
+  body.innerHTML = banner + manualHtml + groups.map((g) => `
     <div class="mb-day-head"><span class="d">${escapeHtml(g.business_date)}</span>
       <span class="sum">日小計 <b class="num">${formatMoney(g.subtotal)}</b></span></div>
     <div class="mb-cardlist">${g.items.map((e) => cardHtml(e, tree, readOnly)).join('')}</div>`).join('');
   wireCards(body, onSubtotalChange, sid, readOnly);
+  if (!readOnly) wireManualEntry(body, onSubtotalChange, sid, tree);
   if (onSubtotalChange) refreshSubtotal(onSubtotalChange, sid);
+}
+
+// ===== 無單據建帳（主管，Task 6）=====
+// 比照 pending.js 員工端「無單據建帳」卡片（mb-card/mb-manual-card/mb-field 家族，
+// 已含 iOS 16px 防放大處理），開合鈕比照同檔 mb-toolbar 慣例。跟員工端的差異只有
+// 多一個帳務日欄位（可選、預設台灣今天）與備註欄位，其餘欄位/驗證與桌面共用同一份
+// buildManualEntryPayload。
+function manualEntryToggleHtml() {
+  return `
+    <div class="mb-toolbar"><button class="mb-btn" id="mb-au-manual-open" type="button">＋ 新增單據</button></div>
+    <div id="mb-au-manual-box"></div>`;
+}
+
+function manualEntryFormHtml(tree) {
+  const today = todayTW();
+  return `
+    <div class="mb-card mb-manual-card">
+      <h3>新增單據</h3>
+      <div class="mb-field"><label>帳務日</label><input type="date" id="mb-m-date" value="${today}" max="${today}"></div>
+      <div class="mb-field-row">
+        <div class="mb-field"><label>分類</label><select id="mb-m-cat">${categoryOptionsHtml(tree, null)}</select></div>
+        <div class="mb-field mb-f-amt"><label>金額</label><input inputmode="decimal" id="mb-m-amount" placeholder="金額"></div>
+      </div>
+      <div class="mb-field"><label>摘要</label><input id="mb-m-summary" placeholder="摘要（可留空）"></div>
+      <div class="mb-field"><label>原因</label><input id="mb-m-reason" placeholder="原因（可留空）"></div>
+      <div class="mb-field"><label>備註</label><input id="mb-m-note" placeholder="備註（可留空）" maxlength="200"></div>
+      <div class="mb-card-actions">
+        <button class="mb-btn mb-btn-primary" id="mb-m-submit" type="button">送出</button>
+        <button class="mb-btn mb-btn-ghost" id="mb-m-cancel" type="button">取消</button>
+      </div>
+      <div class="pd-row-err" id="mb-m-err"></div>
+    </div>`;
+}
+
+function wireManualEntry(body, onSubtotalChange, sid, tree) {
+  const openBtn = body.querySelector('#mb-au-manual-open');
+  const box = body.querySelector('#mb-au-manual-box');
+  if (!openBtn || !box) return;
+  openBtn.addEventListener('click', () => {
+    if (box.dataset.open === '1') { box.innerHTML = ''; box.dataset.open = ''; return; }
+    box.dataset.open = '1';
+    box.innerHTML = manualEntryFormHtml(tree);
+    const err = box.querySelector('#mb-m-err');
+    box.querySelector('#mb-m-cancel').addEventListener('click', () => { box.innerHTML = ''; box.dataset.open = ''; });
+    box.querySelector('#mb-m-submit').addEventListener('click', async () => {
+      err.textContent = '';
+      const result = buildManualEntryPayload({
+        businessDate: box.querySelector('#mb-m-date').value,
+        amount: box.querySelector('#mb-m-amount').value,
+        summary: box.querySelector('#mb-m-summary').value,
+        categoryId: box.querySelector('#mb-m-cat').value,
+        reason: box.querySelector('#mb-m-reason').value,
+        note: box.querySelector('#mb-m-note').value,
+      });
+      if (!result.ok) { err.textContent = result.error; return; }
+      try {
+        const { status, data } = await api.managerManualEntry(result.body);
+        if (status === 200) {
+          await renderPending(body, onSubtotalChange, sid, false);
+        } else {
+          err.textContent = manualEntryErrMsg(status, data, '新增失敗，請重試');
+        }
+      } catch { err.textContent = '新增失敗，請重試'; }
+    });
+  });
 }
 
 function cardHtml(e, tree, readOnly = false) {

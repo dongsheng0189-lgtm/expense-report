@@ -1,15 +1,7 @@
 import { api } from './admin_api.js';
 import { escapeHtml } from './admin_util.js';
-import { formatDateTimeTW, action_label, fmtVal } from './audit_util.js';
+import { formatDateTimeTW, action_label, fmtVal, todayTW } from './audit_util.js';
 import { paginate } from './paginate.js';
-
-// 台灣今日（YYYY-MM-DD）
-function todayTW() {
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit', day: '2-digit',
-  }).format(new Date());
-  return parts; // en-CA 產出 2026-07-09 格式
-}
 
 export async function renderLogs(container, identity, storeId) {
   const isSuper = identity.role === 'super_admin';

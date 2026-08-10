@@ -2,7 +2,10 @@ import { api } from './admin_api.js';
 import { listCategories } from './expenses_api.js';
 import { escapeHtml } from './admin_util.js';
 import { categoryOptionsHtml, lightLabel, parseAmountInput } from './expenses_util.js';
-import { formatMoney, formatDateTimeTW, renderTrailRows, status_label, auditErrMsg, showResubmitTag } from './audit_util.js';
+import {
+  formatMoney, formatDateTimeTW, renderTrailRows, status_label, auditErrMsg, showResubmitTag,
+  todayTW, buildManualEntryPayload, manualEntryErrMsg,
+} from './audit_util.js';
 import { openImageLightbox } from './lightbox.js';
 import { wkConfirm } from './wk_modal.js';
 
@@ -209,10 +212,13 @@ async function renderPending(body, sid, { readOnly = false } = {}) {
     ? []
     : (((await listCategories().catch(() => ({ data: {} }))).data || {}).categories || []);
   const groups = (data && data.groups) || [];
+  // 無單據建帳表單只給主管：經理（readOnly）沒有打勾鈕/交接班，讓他建單也沒地方確認，
+  // 建了也是孤兒單，所以唯讀模式整段不渲染（見 task brief 裁決①）。
+  const manualHtml = readOnly ? '' : manualEntryToggleHtml();
   if (!groups.length) {
-    body.innerHTML = `${banner}<div class="wk-empty">沒有待稽核單據</div>`;
+    body.innerHTML = `${banner}${manualHtml}<div class="wk-empty">沒有待稽核單據</div>`;
   } else {
-    body.innerHTML = banner + groups.map((g) => `
+    body.innerHTML = banner + manualHtml + groups.map((g) => `
       <div class="wk-card au-group">
         <div class="wk-card-head au-group-head">${g.business_date}　日小計 ${formatMoney(g.subtotal)}</div>
         <div class="table-wrap">
@@ -226,8 +232,72 @@ async function renderPending(body, sid, { readOnly = false } = {}) {
     if (!readOnly) wireRows(body, sid);
     wireTrails(body, 10);
   }
-  // 交班/結班 action bar 僅主管可操作；經理唯讀不 append（無交班/結班/即時小計）。
-  if (!readOnly) body.appendChild(actionBar(sid, body));
+  if (!readOnly) {
+    wireManualEntry(body, sid, tree);
+    // 交班/結班 action bar 僅主管可操作；經理唯讀不 append（無交班/結班/即時小計）。
+    body.appendChild(actionBar(sid, body));
+  }
+}
+
+// ===== 無單據建帳（主管，Task 6）=====
+// 「新增單據」開合鈕 + 表單容器；比照 reconcile.js 既有的 rc-manual-open/rc-manual-box
+// 開合模式（同一套「清單上方掛一顆新增鈕」UI 慣例），送出成功後整頁 renderPending 重載，
+// 開合狀態自然收合，不用額外管理。
+function manualEntryToggleHtml() {
+  return `
+    <div class="au-manual-bar">
+      <button class="wk-btn wk-btn-sm wk-btn-secondary" id="au-manual-open" type="button">＋ 新增單據</button>
+    </div>
+    <div id="au-manual-box"></div>`;
+}
+
+function manualEntryFormHtml(tree) {
+  const today = todayTW();
+  return `
+    <div class="ap-form au-manual-form">
+      <label>帳務日<input type="date" id="au-m-date" value="${today}" max="${today}"></label>
+      <label>金額<input inputmode="decimal" id="au-m-amount" placeholder="金額"></label>
+      <input id="au-m-summary" placeholder="摘要（可留空）">
+      <select id="au-m-cat">${categoryOptionsHtml(tree, null)}</select>
+      <input id="au-m-reason" placeholder="原因（可留空）">
+      <input id="au-m-note" placeholder="備註（可留空）" maxlength="200">
+      <button class="wk-btn wk-btn-primary" id="au-m-submit" type="button">送出</button>
+      <button class="wk-btn wk-btn-secondary" id="au-m-cancel" type="button">取消</button>
+      <div class="pd-row-err" id="au-m-err"></div>
+    </div>`;
+}
+
+function wireManualEntry(body, sid, tree) {
+  const openBtn = body.querySelector('#au-manual-open');
+  const box = body.querySelector('#au-manual-box');
+  if (!openBtn || !box) return;
+  openBtn.addEventListener('click', () => {
+    if (box.dataset.open === '1') { box.innerHTML = ''; box.dataset.open = ''; return; }
+    box.dataset.open = '1';
+    box.innerHTML = manualEntryFormHtml(tree);
+    const err = box.querySelector('#au-m-err');
+    box.querySelector('#au-m-cancel').addEventListener('click', () => { box.innerHTML = ''; box.dataset.open = ''; });
+    box.querySelector('#au-m-submit').addEventListener('click', async () => {
+      err.textContent = '';
+      const result = buildManualEntryPayload({
+        businessDate: box.querySelector('#au-m-date').value,
+        amount: box.querySelector('#au-m-amount').value,
+        summary: box.querySelector('#au-m-summary').value,
+        categoryId: box.querySelector('#au-m-cat').value,
+        reason: box.querySelector('#au-m-reason').value,
+        note: box.querySelector('#au-m-note').value,
+      });
+      if (!result.ok) { err.textContent = result.error; return; }
+      try {
+        const { status, data } = await api.managerManualEntry(result.body);
+        if (status === 200) {
+          await renderPending(body, sid);
+        } else {
+          err.textContent = manualEntryErrMsg(status, data, '新增失敗，請重試');
+        }
+      } catch { err.textContent = '新增失敗，請重試'; }
+    });
+  });
 }
 
 // 讀 auditSummary 的 open bucket（已打勾、尚未歸班）寫入 action bar 的即時小計，

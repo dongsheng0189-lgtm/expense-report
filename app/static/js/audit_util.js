@@ -1,8 +1,18 @@
 import { escapeHtml } from './admin_util.js';
+import { parseAmountInput } from './expenses_util.js';
 
 export function formatMoney(n) {
   const num = Number(n) || 0;
   return num.toLocaleString('en-US');
+}
+
+// 台灣今天（YYYY-MM-DD）。吃 Date 供測試注入固定時刻；不帶參數就是「現在」。
+// 鐵律「時間 UI 一律台灣時間」——不能用 d.toISOString().slice(0,10)，那是 UTC，
+// 台灣早上 8 點前算出來的日期會少一天。
+export function todayTW(d = new Date()) {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).format(d); // en-CA 產出 2026-07-09 格式
 }
 
 export function formatDateTimeTW(iso) {
@@ -84,4 +94,50 @@ export function auditErrMsg(status, data, fallback) {
 // （會計端另有一套 gate 在 status==='audited'，見 reconcile.js showResubmitBadge，兩者刻意不同。）
 export function showResubmitTag(item) {
   return !!(item && item.resubmitted_at) && item.status !== 'rejected';
+}
+
+// 主管「無單據建帳」表單（Task 6）→ POST /audit/manual-entry 的 body。純函式做組裝＋必填檢查，
+// 桌面 admin_audit.js／手機 manager_audit_mobile.js 共用同一份，不會兩邊必填規則慢慢兜不起來。
+// fields: { businessDate, amount, summary, categoryId, reason, note }（表單原始字串/值）
+// 回 { ok:true, body } 或 { ok:false, error }（error 已是可直接顯示的中文，呼叫端不用再查表）
+export function buildManualEntryPayload(fields) {
+  const businessDate = (fields.businessDate || '').trim();
+  if (!businessDate) return { ok: false, error: '請選擇帳務日' };
+  const parsed = parseAmountInput(fields.amount);
+  if (!parsed.valid) return { ok: false, error: '金額格式不正確' };
+  const categoryId = (fields.categoryId === '' || fields.categoryId == null) ? null : Number(fields.categoryId);
+  return {
+    ok: true,
+    body: {
+      business_date: businessDate,
+      amount: parsed.value,
+      summary: (fields.summary || '').trim(),
+      category_id: categoryId,
+      reason: (fields.reason || '').trim(),
+      note: (fields.note || '').trim(),
+    },
+  };
+}
+
+// /audit/manual-entry 的錯誤回應跟既有 auditErrMsg 服務的端點語意不同，所以另立一份對照表
+// （沒有動 auditErrMsg 本身：它的 409-only 行為已被 audit_err_msg.test.mjs 鎖住，且是給
+// /audit/<id> 編輯／打勾用，兩邊 400 語意本來就不一樣，硬併會混淆兩種不相干的錯誤來源）：
+// 封月被擋時後端直接回可顯示的中文原文（「該期間已封月，請改歸到其他日期」），不在下表裡的
+// 400 訊息一律照原文顯示，不能蓋成通用「新增失敗」；其餘（business_date required 等）是英文
+// 欄位驗證代碼，查表轉成中文。401 用全域 session_guard 攔截、403 這裡沒有專屬文案，一律回退
+// 呼叫端給的 fallback。
+const MANUAL_ENTRY_ERR_MSGS = {
+  'business_date required': '請選擇帳務日',
+  'store_id required': '店別未設定，請重新整理再試',
+  'amount required': '請輸入金額',
+  amount_invalid: '金額格式不正確',
+  amount_zero: '金額不可為 0',
+  summary_invalid: '摘要格式不正確',
+  note_too_long: '備註不可超過 200 字',
+};
+
+export function manualEntryErrMsg(status, data, fallback) {
+  const msg = data && data.message;
+  if (status === 400 && msg) return MANUAL_ENTRY_ERR_MSGS[msg] || msg;
+  return fallback;
 }
