@@ -19,6 +19,17 @@ def create_app(config_object=None):
     from app.version import get_app_version
     app.config["APP_VERSION"] = get_app_version()
 
+    # 前端載入模式：打包產物在不在，只在啟動時判斷一次（比照 APP_VERSION）
+    import logging
+    from app.assets import detect_js_bundle
+    app.config["JS_BUNDLE"] = detect_js_bundle(app.static_folder)
+    _mode = (
+        "bundle（%s）" % app.config["JS_BUNDLE"]
+        if app.config["JS_BUNDLE"]
+        else "未打包（45 支 ES module）"
+    )
+    logging.getLogger("app.assets").warning("[assets] 前端載入模式：%s", _mode)
+
     from app.extensions import db, migrate, limiter
     db.init_app(app)
     migrate.init_app(app, db)

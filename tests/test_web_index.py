@@ -126,3 +126,23 @@ def test_sw_served_at_root(app):
     r = app.test_client().get("/sw.js")
     assert r.status_code == 200
     assert "javascript" in r.headers["Content-Type"]
+
+
+def test_index_uses_bundle_when_present(app):
+    with app.app_context():
+        db.create_all()
+    app.config["JS_BUNDLE"] = "js/calc.js"
+    html = app.test_client().get("/").get_data(as_text=True)
+    assert "/static/js/calc.js" in html
+    assert "js/main.js" not in html
+    assert "js/bootstrap.js" not in html
+
+
+def test_index_falls_back_to_modules_without_bundle(app):
+    with app.app_context():
+        db.create_all()
+    app.config["JS_BUNDLE"] = None
+    html = app.test_client().get("/").get_data(as_text=True)
+    assert "/static/js/bootstrap.js" in html
+    assert "/static/js/main.js" in html
+    assert "js/calc.js" not in html

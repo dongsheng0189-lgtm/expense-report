@@ -44,6 +44,7 @@ def index():
         accountant_secret_hash=accountant_secret_hash,
         identity=identity,
         e2e=bool(current_app.config.get("E2E_LOGIN_BYPASS")),
+        js_bundle=current_app.config.get("JS_BUNDLE"),
     )
 
 

@@ -46,6 +46,12 @@
 <div id="modal-root"></div>
 {% endblock %}
 {% block scripts %}
+{% if js_bundle %}
+{# 打包產物存在（線上）：45 支模組 → 1 個請求、4 層 import 瀑布 → 1 層 #}
+<script type="module" src="{{ url_for('static', filename=js_bundle) }}"></script>
+{% else %}
+{# 本機開發沒有產物：照原樣載入原始模組，改 JS 存檔即生效、免裝 node #}
 <script type="module" src="{{ url_for('static', filename='js/bootstrap.js') }}"></script>
 <script type="module" src="{{ url_for('static', filename='js/main.js') }}"></script>
+{% endif %}
 {% endblock %}
