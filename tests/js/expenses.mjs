@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   formatAmount, lightLabel, businessDateDisplay, parseAmountInput, categoryOptionsHtml, sumAmounts,
+  flattenCategoryList,
 } from '../../app/static/js/expenses_util.js';
 
 test('formatAmount thousands + null', () => {
@@ -92,4 +93,69 @@ test('categoryOptionsHtml 補的 option 名稱有 escape', () => {
 test('categoryOptionsHtml 分類名稱有 escape', () => {
   const html = categoryOptionsHtml([{ id: 1, name: '<b>擋退招/補客</b>' }], null);
   assert.ok(html.includes('&lt;b&gt;擋退招/補客&lt;/b&gt;'));
+});
+
+// 2026-08-11：會計端 /expenses/categories 改回樹狀（items 陣列），用 optgroup 分組；
+// 員工/主管維持扁平不變（上面那批測試全部照舊）。categoryOptionsHtml 靠資料形狀
+// （有沒有 items 陣列）判斷怎麼渲染，呼叫點不用區分角色。
+test('categoryOptionsHtml 樹狀輸入 → 產生 optgroup 分組', () => {
+  const tree = [
+    { id: 1, name: '廚房支出', items: [{ id: 11, name: '食材' }, { id: 12, name: '中廚物料' }] },
+    { id: 2, name: '租金支出', items: [{ id: 21, name: '房租' }] },
+  ];
+  const html = categoryOptionsHtml(tree, 12);
+  assert.ok(html.includes('<optgroup label="廚房支出">'));
+  assert.ok(html.includes('<optgroup label="租金支出">'));
+  assert.ok(html.includes('<option value="12" selected>中廚物料</option>'));
+  assert.ok(html.includes('<option value="11">食材</option>'));
+  assert.ok(html.indexOf('廚房支出') < html.indexOf('租金支出'));   // 保持後端給的大類順序
+});
+
+test('categoryOptionsHtml 樹狀無子項的大類 → 自成 optgroup 且底下有同名 option', () => {
+  const tree = [{ id: 9, name: '特支', items: [] }];
+  const html = categoryOptionsHtml(tree, null);
+  assert.ok(html.includes('<optgroup label="特支"><option value="9">特支</option></optgroup>'));
+});
+
+test('categoryOptionsHtml 分組模式下 selectedId 不在清單裡 → 仍補出已停用的 selected option', () => {
+  const tree = [{ id: 1, name: '廚房支出', items: [{ id: 11, name: '食材' }] }];
+  const html = categoryOptionsHtml(tree, 99, '中廚修繕費');
+  assert.ok(html.includes('<option value="99" selected>中廚修繕費（已停用）</option>'));
+  assert.doesNotMatch(html, /<option value="" selected>/);   // 不能落到「未分類」
+});
+
+test('categoryOptionsHtml 分組模式下 selectedId 有找到時不補（已停用）option', () => {
+  const tree = [{ id: 1, name: '廚房支出', items: [{ id: 11, name: '食材' }] }];
+  const html = categoryOptionsHtml(tree, 11);
+  assert.doesNotMatch(html, /已停用/);
+});
+
+// reconcile.js 的分類篩選下拉（catFilterOptionsHtml）只需要「可選項清單」而非渲染好
+// 的 <option>，會計端拿到樹狀後要先攤平成 [{id, name}]，才能跟 expense.category_id 比對。
+test('flattenCategoryList 扁平輸入原封不動', () => {
+  const list = [{ id: 1, name: '食材' }, { id: 2, name: '房租' }];
+  assert.deepEqual(flattenCategoryList(list), list);
+});
+
+test('flattenCategoryList 樹狀輸入攤平成可選項清單（容器大類不算、無子項大類算自己）', () => {
+  const tree = [
+    { id: 1, name: '廚房支出', items: [{ id: 11, name: '食材' }, { id: 12, name: '中廚物料' }] },
+    { id: 9, name: '特支', items: [] },
+  ];
+  assert.deepEqual(flattenCategoryList(tree), [
+    { id: 11, name: '食材' }, { id: 12, name: '中廚物料' }, { id: 9, name: '特支' },
+  ]);
+});
+
+test('flattenCategoryList 空/null 輸入回空陣列', () => {
+  assert.deepEqual(flattenCategoryList([]), []);
+  assert.deepEqual(flattenCategoryList(null), []);
+});
+
+test('categoryOptionsHtml 扁平輸入行為與現在完全一樣（樹狀改動不影響非會計端）', () => {
+  const list = [{ id: 9, name: '特支' }, { id: 4, name: '雜項支出' }];
+  const html = categoryOptionsHtml(list, 4);
+  assert.doesNotMatch(html, /optgroup/);
+  assert.ok(html.startsWith('<option value="">未分類</option>'));
+  assert.ok(html.includes('<option value="4" selected>雜項支出</option>'));
 });

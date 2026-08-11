@@ -4,7 +4,7 @@ import { periodsApi } from './periods_api.js';
 import { renderMonthReport } from './month_report.js';
 import { renderLearning } from './learning_pane.js';
 import { escapeHtml, isValidPin } from './admin_util.js';
-import { categoryOptionsHtml, parseAmountInput, lightLabel } from './expenses_util.js';
+import { categoryOptionsHtml, parseAmountInput, lightLabel, flattenCategoryList } from './expenses_util.js';
 import { openImageLightbox } from './lightbox.js';
 import { formatDateTimeTW, todayTW } from './audit_util.js';
 import { wkConfirm, wkPrompt } from './wk_modal.js';
@@ -297,10 +297,11 @@ export async function showReconcilePanel(identity) {
   }
 
   // 篩選列自己產 option：首列是「全部分類」，語意跟 categoryOptionsHtml 的「未分類」不同。
-  // 後端已回傳扁平清單，直接用（原本要先把樹攤平）。
+  // 2026-08-11 起會計端 /expenses/categories 回樹狀（見 expenses_util.js 註解），這裡要先
+  // 用 flattenCategoryList 攤平成 [{id, name}] 才能跟 expense.category_id 比對。
   function catFilterOptionsHtml(sel) {
     return `<option value=""${sel === '' ? ' selected' : ''}>全部分類</option>` +
-      state.categories.map((c) =>
+      flattenCategoryList(state.categories).map((c) =>
         `<option value="${c.id}"${String(c.id) === String(sel) ? ' selected' : ''}>${escapeHtml(c.name)}</option>`
       ).join('');
   }

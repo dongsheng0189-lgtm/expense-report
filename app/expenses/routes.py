@@ -335,17 +335,48 @@ def _menu_order_key(rows):
     return key
 
 
+def _category_tree(rows):
+    """會計專用：回傳「大類 > 小類」的樹狀選單 [{id, name, items:[{id, name}, …]}, …]。
+    2026-08-11 使用者真機測試裁決：分組跟「常用 34 項排最前面」互斥，會計 74 項太多、
+    要靠大類結構定位，這裡不套用 CATEGORY_ORDER，順序＝宣告順序 (大類 sort, 大類內 sort)。
+
+    順序鍵一律補 id 兜底：Category.sort 相等在 Postgres（prod）沒有順序保證，SQLite
+    （本機）照 rowid 穩定回來只會給假的安全感（同一件事在 _menu_order_key 也做了）。
+
+    沒有子項的大類（如「特支」）items 給空陣列——前端 categoryOptionsHtml 靠這個訊號
+    渲染成『自成一個 optgroup、底下放同名可選 option』（原生 <select> 沒有單一
+    <option> 的粗體，只能靠 optgroup 讓大類名稱跟其他大類長得一樣）。"""
+    children = {}
+    for r in rows:
+        if r.level == 2:
+            children.setdefault(r.parent_id, []).append(r)
+    for kids in children.values():
+        kids.sort(key=lambda c: (c.sort, c.id))
+    groups = sorted((r for r in rows if r.level == 1), key=lambda g: (g.sort, g.id))
+    return [
+        {"id": g.id, "name": g.name,
+         "items": [{"id": c.id, "name": c.name} for c in children.get(g.id, [])]}
+        for g in groups
+    ]
+
+
 @expense_bp.get("/categories")
 def categories():
-    """分類選單。回傳扁平清單——使用者要求拿掉大類分組、只留可選的細項，常用的排最前面
-    （選項太多、常用的埋在下面）。大類仍留在資料庫（parent_id 不動），月報表照樣按大類分組。
-    排序與隱藏純程式碼處理，不寫入資料庫任何欄位。"""
+    """分類選單。會計看樹狀「大類 > 小類」（見 _category_tree）；員工/主管維持扁平清單、
+    常用的排最前面（選項太多、常用的埋在下面對員工才成立，會計要用到全部 74 項、需要
+    靠大類結構定位——2026-08-10 給的「拿掉分組」理由對會計不成立，2026-08-11 使用者
+    真機測試後裁決會計改回分組）。大類仍留在資料庫（parent_id 不動），月報表照樣按大類
+    分組。排序與隱藏純程式碼處理，不寫入資料庫任何欄位。"""
     from app.seeds.categories_data import (
         ACCOUNTANT_ONLY_CATEGORIES, HIDDEN_CATEGORIES)
     user = current_user()
     if user is None:
         return jsonify(status="error", message="unauthenticated"), 401
     rows = Category.query.filter_by(active=True).all()
+    # 會計看得到全部分類（含 ACCOUNTANT_ONLY 與 HIDDEN）：要能用這些分類補登舊帳、
+    # 也要能在核銷頁把舊單改回去——下面的角色過濾只對非會計生效，這裡直接繞過。
+    if user.role == "accountant":
+        return jsonify(status="ok", categories=_category_tree(rows))
     # 可選項＝細項，加上「沒有子項的大類」（如「特支」，它要能被直接選）。
     # has_child 用過濾前的 rows 算：某大類的子項全被隱藏時，它不該因此變成可選項。
     has_child = {r.parent_id for r in rows if r.level == 2}
@@ -356,9 +387,8 @@ def categories():
     # 單點過濾即涵蓋全部非會計端。不刪分類、不動 migration，純角色過濾
     # （spec 2026-07-31-accountant-reconcile-adjustments-design.md 問題③ +
     #   spec 2026-08-07-audit-and-category-adjustments-design.md 第 4 項）。
-    if user.role != "accountant":
-        excluded = ACCOUNTANT_ONLY_CATEGORIES | HIDDEN_CATEGORIES
-        sel = [r for r in sel if r.name not in excluded]
+    excluded = ACCOUNTANT_ONLY_CATEGORIES | HIDDEN_CATEGORIES
+    sel = [r for r in sel if r.name not in excluded]
     sel.sort(key=_menu_order_key(rows))
     return jsonify(status="ok", categories=[{"id": r.id, "name": r.name} for r in sel])
 
