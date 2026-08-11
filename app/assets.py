@@ -16,6 +16,6 @@ def detect_js_bundle(static_folder):
     """產物存在回 BUNDLE_REL，不存在（或沒有 static 目錄）回 None。"""
     if not static_folder:
         return None
-    if os.path.exists(os.path.join(static_folder, *BUNDLE_REL.split("/"))):
+    if os.path.isfile(os.path.join(static_folder, *BUNDLE_REL.split("/"))):
         return BUNDLE_REL
     return None

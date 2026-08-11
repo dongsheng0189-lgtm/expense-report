@@ -1,3 +1,6 @@
+import re
+from pathlib import Path
+
 from app.assets import detect_js_bundle
 
 
@@ -16,3 +19,28 @@ def test_detect_returns_none_when_bundle_missing(tmp_path):
 def test_detect_returns_none_when_static_folder_is_none():
     # Flask 的 static_folder 理論上可為 None，不該炸
     assert detect_js_bundle(None) is None
+
+
+_ROOT = Path(__file__).resolve().parent.parent
+
+
+def _index_fallback_modules():
+    """index.html「未打包」分支載入的模組檔名，依出現順序。"""
+    html = (_ROOT / "app/templates/index.html").read_text(encoding="utf-8")
+    block = html.split("{% else %}")[1].split("{% endif %}")[0]
+    return re.findall(r"filename='js/([a-z_]+\.js)'", block)
+
+
+def _entry_imports():
+    """entry.js 匯入的模組檔名，依出現順序。"""
+    src = (_ROOT / "app/static/js/entry.js").read_text(encoding="utf-8")
+    return re.findall(r"^import '\./([a-z_]+\.js)';", src, re.M)
+
+
+def test_entry_imports_match_index_fallback_modules():
+    # bundle 打包什麼由 entry.js 決定、未打包路徑載什麼由 index.html 決定。兩邊一旦
+    # 不一致，線上會載到少了功能的 bundle，而測試/esbuild/docker build/啟動 log
+    # 沒有任何一個會響——這是整條鏈唯一能「安靜」壞掉的地方。
+    entry = _entry_imports()
+    assert entry, "entry.js 解析不到任何 import：不是檔案被改壞，就是這裡的解析方式失效"
+    assert entry == _index_fallback_modules()
