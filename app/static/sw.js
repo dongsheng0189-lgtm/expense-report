@@ -7,49 +7,21 @@
  */
 // CACHE_NAME 現在只用於「離線快取的版本命名」；因 /static/ 已改 network-first，
 // 前端改動線上會即時生效、不再需要為了讓改動生效而 bump（bump 只影響離線快取汰換）。
-const CACHE_NAME = 'calc-v149';
+const CACHE_NAME = 'calc-v150';
 const STATIC_URLS = [
   '/',
   '/static/css/app.css',
-  '/static/js/main.js',
-  '/static/js/calculator.js',
-  '/static/js/currency.js',
-  '/static/js/secret.js',
-  '/static/js/fx.js',
-  '/static/js/camera.js',
-  '/static/js/face_capture_modal.js',
-  '/static/js/auth.js',
-  '/static/js/idle_screen.js',
-  '/static/js/expenses_util.js',
-  '/static/js/expenses_api.js',
-  '/static/js/admin_util.js',
-  '/static/js/audit_util.js',
-  '/static/js/capture.js',
-  '/static/js/pending.js',
-  '/static/js/employee_app.js',
-  '/static/js/review.js',
-  '/static/js/lightbox.js',
-  '/static/js/wk_modal.js',
-  '/static/js/mb_util.js',
-  '/static/js/manager_app.js',
-  '/static/js/super_app.js',
-  '/static/js/manager_audit_mobile.js',
-  '/static/js/admin_api.js',
-  '/static/js/admin_audit.js',
-  '/static/js/admin_accounts.js',
-  '/static/js/admin_devices.js',
-  '/static/js/admin_logs.js',
-  '/static/js/paginate.js',
-  '/static/js/periods_api.js',
-  '/static/js/month_report.js',
-  '/static/js/reports_api.js',
-  '/static/js/super_stores_mobile.js',
-  '/static/js/push_subscribe.js',
+  '/static/js/calc.js',
   '/static/manifest.json',
 ];
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE_NAME).then((c) => c.addAll(STATIC_URLS)));
+  // 逐一 add 而非 addAll：addAll 是全有全無，任一項 404 就整批 reject、SW 完全裝不起來。
+  // 本機開發沒有打包產物 calc.js，用 addAll 會直接讓 SW 壞掉；順帶修掉原本
+  // 「37 項裡刪掉任何一支 JS 就靜默裝不起來」的脆弱點。離線快取少一項不影響安裝。
+  event.waitUntil(caches.open(CACHE_NAME).then((c) =>
+    Promise.all(STATIC_URLS.map((u) => c.add(u).catch(() => {})))
+  ));
   self.skipWaiting();
 });
 
