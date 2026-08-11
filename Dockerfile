@@ -1,3 +1,16 @@
+# ── 前端打包 ───────────────────────────────────────────────────────────────
+# 45 支 ES module 打成單一 app/static/js/calc.js。開 App 從 45 請求 / 4 層 import
+# 瀑布（約 3.7 秒）降成 1 請求 / 1 層。
+# 排在最前面且只 COPY 需要的東西 ⇒ 只有 package 檔或前端 JS 改動才會重跑；
+# buildx 也會讓這段與下面的 pip 平行跑。
+FROM node:22-alpine AS jsbuild
+WORKDIR /build
+COPY package.json package-lock.json ./
+RUN npm ci
+COPY app/static/js/ ./app/static/js/
+RUN npm run build
+
+# ── 應用程式 ───────────────────────────────────────────────────────────────
 FROM python:3.12-slim
 
 LABEL "language"="python"
@@ -28,6 +41,10 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY . .
+
+# 打包產物（.gitignore 排除，所以只能從 jsbuild stage 拿）。
+# ⚠️ 順序重要：必須在 COPY . . 之後，否則會被整包 COPY 蓋掉。
+COPY --from=jsbuild /build/app/static/js/calc.js app/static/js/calc.js
 
 # 驗證 dlib 已裝好（零編譯）
 RUN python -c "import dlib; print('dlib OK')"
