@@ -19,8 +19,11 @@ self.addEventListener('install', (event) => {
   // 逐一 add 而非 addAll：addAll 是全有全無，任一項 404 就整批 reject、SW 完全裝不起來。
   // 本機開發沒有打包產物 calc.js，用 addAll 會直接讓 SW 壞掉；順帶修掉原本
   // 「37 項裡刪掉任何一支 JS 就靜默裝不起來」的脆弱點。離線快取少一項不影響安裝。
+  // 失敗要留痕：安裝照樣成功，但少了哪一項只有這行看得到，否則得手動翻 Cache Storage。
   event.waitUntil(caches.open(CACHE_NAME).then((c) =>
-    Promise.all(STATIC_URLS.map((u) => c.add(u).catch(() => {})))
+    Promise.all(STATIC_URLS.map((u) => c.add(u).catch(() => {
+      console.warn('[sw] 預快取失敗（不影響安裝）:', u);
+    })))
   ));
   self.skipWaiting();
 });
