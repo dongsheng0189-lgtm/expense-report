@@ -1,18 +1,21 @@
 /**
  * Service Worker — PWA 離線殼
- *   - /static/*：network-first（線上永遠拿最新，離線退回快取讓計算機幌子可用）
+ *   - /static/manifest.json、/static/icons/*：cache-first + 背景更新（非程式碼，見下）
+ *   - 其餘 /static/*（js/css）：network-first（線上永遠拿最新，離線退回快取讓計算機幌子可用）
  *   - /auth/*、/face/*、/api/*：network-first 且「絕不快取」（認證/影像/匯率）
  *   - 導覽：network-first，離線 fallback 到快取
  * 所有分支保證回傳 Response（避免 respondWith(undefined) 例外）。
  */
-// CACHE_NAME 現在只用於「離線快取的版本命名」；因 /static/ 已改 network-first，
+// CACHE_NAME 現在只用於「離線快取的版本命名」；因 js/css 仍是 network-first，
 // 前端改動線上會即時生效、不再需要為了讓改動生效而 bump（bump 只影響離線快取汰換）。
-const CACHE_NAME = 'calc-v150';
+const CACHE_NAME = 'calc-v151';
 const STATIC_URLS = [
   '/',
   '/static/css/app.css',
   '/static/js/calc.js',
   '/static/manifest.json',
+  '/static/icons/icon-192.png',
+  '/static/icons/icon-180.png',
 ];
 
 self.addEventListener('install', (event) => {
@@ -63,8 +66,42 @@ async function staticNetworkFirst(request) {
   }
 }
 
+// 非程式碼的靜態資產：PWA 安裝資訊與 icon。這類檔案**不可能造成「吃到舊程式碼」**
+// ——那是 2026-08-04 把整個 /static/ 一刀切成 network-first 的唯一理由——但它們卻要
+// 為此在每次開 App 各付一次往返（實測 manifest 478ms、icon-192 603ms）。
+// 這裡把它們獨立出來走 cache-first，js/css 完全不動、維持 network-first。
+function isNonCodeAsset(pathname) {
+  return pathname === '/static/manifest.json' || pathname.startsWith('/static/icons/');
+}
+
+// cache-first + 背景更新：這次直接用快取（省一次往返），同時在背景抓新的，下次開就是新的。
+// 對 manifest/icon 而言「晚一次生效」無關痛癢，它們幾乎不變。
+async function cacheFirst(request) {
+  const cache = await caches.open(CACHE_NAME);
+  const cached = await cache.match(request);
+  if (cached) {
+    fetch(request)
+      .then((resp) => { if (resp && resp.ok) cache.put(request, resp.clone()); })
+      .catch(() => {});   // 背景更新失敗無所謂，這次已經用快取回應了
+    return cached;
+  }
+  try {
+    const resp = await fetch(request);
+    if (resp && resp.ok) cache.put(request, resp.clone());
+    return resp;
+  } catch (err) {
+    return Response.error();   // 沒快取又抓不到（首次載入時離線）
+  }
+}
+
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
+
+  // 非程式碼靜態資產：cache-first（必須排在下面的 /static/ 判斷之前）
+  if (isNonCodeAsset(url.pathname)) {
+    event.respondWith(cacheFirst(event.request));
+    return;
+  }
 
   // 認證/影像/匯率：network-first，絕不快取
   if (url.pathname.startsWith('/auth/') ||
