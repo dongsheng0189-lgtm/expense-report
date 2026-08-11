@@ -6,3 +6,5 @@ instance/
 *.db
 .pytest_cache/
 tests/fixtures/receipts/
+node_modules/
+app/static/js/calc.js
