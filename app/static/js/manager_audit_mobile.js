@@ -295,7 +295,11 @@ async function refreshSubtotal(onSubtotalChange, sid) {
   try {
     const { data } = await api.auditSummary(sid);
     const open = (data && data.open) || { subtotal: 0, count: 0 };
-    onSubtotalChange({ subtotalText: formatMoney(open.subtotal), count: open.count });
+    // pending 只有查當前班（不帶 before）才有值；action bar 一律看當前班，所以理論上
+    // 恆有值，但仍防呆給預設 0，避免後端未來行為變動時前端整條式子炸掉。
+    const pending = (data && data.pending) || { subtotal: 0, count: 0 };
+    onSubtotalChange({ subtotalText: formatMoney(open.subtotal), count: open.count },
+                      { subtotalText: formatMoney(pending.subtotal), count: pending.count });
   } catch { /* 小計非關鍵，失敗不擋 */ }
 }
 

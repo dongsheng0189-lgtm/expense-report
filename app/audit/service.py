@@ -17,6 +17,17 @@ def _sum(store_id, handover_id):
     return subtotal, len(rows)
 
 
+def _pending(store_id):
+    # 待打勾＝主管還沒處理的單。條件刻意跟 /audit/pending（app/audit/routes.py:pending）
+    # 用同一組 status（submitted/rejected），這樣主管看到的「待打勾 N 筆」永遠等於待稽核
+    # 清單的筆數，方便對帳；也不查 handover_id——這些單還沒被打勾，本來就沒有班別可歸。
+    rows = (Expense.query
+            .filter_by(store_id=store_id)
+            .filter(Expense.status.in_(["submitted", "rejected"])).all())
+    subtotal = sum(float(x.amount) for x in rows if x.amount is not None)
+    return subtotal, len(rows)
+
+
 def compute_summary(store_id, before_id=None):
     """當前稽核日（before_id=None）或指定結班日的分區間彙整。"""
     if before_id is None:
@@ -52,11 +63,18 @@ def compute_summary(store_id, before_id=None):
         day_total += subtotal
 
     open_block = {"subtotal": 0.0, "count": 0}
+    pending_block = None
     if include_open:
         s, c = _sum(store_id, None)
         open_block = {"subtotal": s, "count": c}
         day_total += s
-    return {"intervals": intervals, "open": open_block, "day_total": day_total}
+        # pending 只在看「當前班」時有意義；查歷史結班日（before_id 有值）的待打勾沒有
+        # 意義（那些單本來就不屬於任何已結的班），保留 pending=None 讓前端知道「不適用」，
+        # 跟 open 恆為 0 的情況區分開來。
+        ps, pc = _pending(store_id)
+        pending_block = {"subtotal": ps, "count": pc}
+    return {"intervals": intervals, "open": open_block, "day_total": day_total,
+            "pending": pending_block}
 
 
 _TW = timezone(timedelta(hours=8))

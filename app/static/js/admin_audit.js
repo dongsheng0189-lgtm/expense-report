@@ -298,12 +298,17 @@ function wireManualEntry(body, sid, cats) {
 
 // 讀 auditSummary 的 open bucket（已打勾、尚未歸班）寫入 action bar 的即時小計，
 // 不重繪整個待稽核列表 → 不會蓋掉其他列正在編輯中的金額/分類。
+// 另外把 pending bucket（待打勾＝submitted+rejected，跟 /audit/pending 同一組條件）
+// 顯示在旁邊，不動 open 小計本身的口徑（仍只算已打勾，才能跟結班/總表金額對得起來）。
 async function refreshSubtotal(body, sid) {
   const el = body.querySelector('#au-subtotal');
   if (!el) return;
   const { data } = await api.auditSummary(sid);
   const open = (data && data.open) || { subtotal: 0, count: 0 };
+  const pending = (data && data.pending) || { subtotal: 0, count: 0 };
   el.textContent = `當前班即時小計 ${formatMoney(open.subtotal)}（${open.count} 筆）`;
+  const pel = body.querySelector('#au-subtotal-pending');
+  if (pel) pel.textContent = `待打勾 ${formatMoney(pending.subtotal)}（${pending.count} 筆）`;
 }
 
 function actionBar(sid, body) {
@@ -313,6 +318,7 @@ function actionBar(sid, body) {
     <button class="wk-btn wk-btn-primary" id="au-shift" type="button">交班</button>
     <button class="wk-btn wk-btn-primary" id="au-day" type="button">結班</button>
     <span class="au-subtotal" id="au-subtotal"></span>
+    <span class="au-subtotal au-subtotal-pending" id="au-subtotal-pending"></span>
     <span class="pd-row-err" id="au-bar-err"></span>`;
   const barErr = bar.querySelector('#au-bar-err');
   const doClose = async (type) => {

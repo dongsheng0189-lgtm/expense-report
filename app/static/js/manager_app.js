@@ -84,11 +84,17 @@ export function showManagerApp(identity) {
     document.querySelector('.mb-content').scrollTop = 0;
     renderPane(name);
   }
-  function paintSubtotal(open) {
+  function paintSubtotal(open, pending) {
     const b = actionbar.querySelector('#mb-ab-total');
     const c = actionbar.querySelector('#mb-ab-count');
     if (b) b.textContent = open ? open.subtotalText : '$0';
     if (c) c.textContent = open ? String(open.count) : '0';
+    // 「待打勾」跟即時小計並排顯示，不動小計本身的口徑（仍只算已打勾）；
+    // 讓主管一眼看出這班大概收了多少（已打勾+待打勾），不用等單子全打完勾才有數字。
+    const pb = actionbar.querySelector('#mb-ab-pending-total');
+    const pc = actionbar.querySelector('#mb-ab-pending-count');
+    if (pb) pb.textContent = pending ? pending.subtotalText : '0';
+    if (pc) pc.textContent = pending ? String(pending.count) : '0';
   }
 
   document.querySelectorAll('.mb-toptab').forEach((t) => t.addEventListener('click', () => showTab(t.dataset.tab)));
@@ -104,6 +110,8 @@ export function showManagerApp(identity) {
   actionbar.innerHTML = `
     <div class="mb-ab-sub"><span>當前班即時小計</span>
       <span><b id="mb-ab-total" class="num">$0</b>（<span id="mb-ab-count" class="num">0</span> 筆）</span></div>
+    <div class="mb-ab-sub mb-ab-sub-pending"><span>待打勾</span>
+      <span><b id="mb-ab-pending-total" class="num">0</b>（<span id="mb-ab-pending-count" class="num">0</span> 筆）</span></div>
     <div class="mb-ab-btns">
       <button class="mb-ab-btn mb-ab-primary" id="mb-ab-shift" type="button">交班</button>
       <button class="mb-ab-btn mb-ab-primary" id="mb-ab-day" type="button">結班</button>

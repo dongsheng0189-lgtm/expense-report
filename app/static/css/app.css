@@ -220,6 +220,7 @@ html[data-fs="lg"] { --mb-fs: 1.35; }
   margin-bottom: 0;
 }
 .au-subtotal { font-size: calc(16px * var(--mb-fs)); font-weight: 600; color: #007aff; }
+.au-subtotal-pending { color: var(--wk-muted); }
 .au-open { background: #eef6ff; }
 .au-open td { font-weight: 600; }
 .au-thumb { cursor: zoom-in; }
@@ -1077,6 +1078,10 @@ html[data-fs="lg"] .mb-fs-btn{ font-size:21px; }
 .mb-ab-sub{ display:flex; justify-content:space-between; align-items:baseline;
   font-size:calc(13.5px * var(--mb-fs)); color:var(--wk-muted); padding:0 2px 8px; }
 .mb-ab-sub b{ font-size:calc(16px * var(--mb-fs)); color:var(--wk-ink); font-variant-numeric:tabular-nums; }
+/* 「待打勾」次要小計行：跟即時小計同排版，字級不放大、padding 收緊，
+   避免頂列已有交班/結班兩顆按鈕的擁擠 action bar 被撐得太高。 */
+.mb-ab-sub-pending{ padding:0 2px 6px; }
+.mb-ab-sub-pending b{ font-size:calc(13.5px * var(--mb-fs)); color:var(--wk-muted); }
 .mb-ab-btns{ display:flex; gap:8px; }
 .mb-ab-btn{ flex:1; min-height:48px; border-radius:var(--wk-radius-sm); border:1px solid transparent;
   font-weight:700; font-size:calc(15.5px * var(--mb-fs)); }
