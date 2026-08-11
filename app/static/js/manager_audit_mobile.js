@@ -37,12 +37,12 @@ function shiftLabel(sh) {
   return `第 ${sh.seq} 班（${kind} ${formatDateTimeTW(sh.closed_at)}）`;
 }
 const CHIP = { reconciled: 'chip-ok', rejected: 'chip-bad', audited: 'chip-line', submitted: 'chip-warn' };
-function roCardHtml(e) {
+export function roCardHtml(e) {
   const thumb = e.thumb_url
     ? `<img src="${e.thumb_url}" loading="lazy" class="mb-au-thumb au-thumb" data-zoom="${e.image_url || ''}" alt="收據">`
     : '<span class="mb-au-thumb none">—</span>';
   const amt = Number(e.amount); const neg = Number.isFinite(amt) && amt < 0;
-  return `<article class="mb-ro-card">
+  return `<article class="mb-ro-card" data-id="${e.id}">
     <div class="mb-ro-top">${thumb}
       <div class="mb-ro-main">
         <div class="mb-ro-line1"><span class="mb-au-docno">${escapeHtml(e.doc_no || `#${e.id}`)}</span>
@@ -53,8 +53,25 @@ function roCardHtml(e) {
         ${e.note ? `<div class="mb-ro-note">備註：${escapeHtml(e.note)}</div>` : ''}
         ${showResubmitTag(e) ? `<div class="mb-ro-resubmit"><span class="resubmit-tag">🔄 已重新確認 ${escapeHtml(formatDateTimeTW(e.resubmitted_at))}</span></div>` : ''}
         <div class="mb-ro-audit">稽核：${escapeHtml(e.audited_by_name || '—')}</div>
+        ${e.has_audit_log ? '<button class="mb-au-hist-toggle" data-act="hist" type="button">▶ 歷程</button><div class="mb-au-hist" hidden></div>' : ''}
       </div></div></article>`;
 }
+// 歷程展開/收合：待稽核卡片（cardHtml/wireCards）與總表查詢唯讀卡片（roCardHtml/renderSummary）
+// 共用同一顆「▶ 歷程」按鈕與同一套載入行為，抽成一支避免兩邊各自維護、久了跑掉
+// （原本只有 wireCards 有掛，roCardHtml 完全沒有歷程按鈕就是這次要修的 bug）。
+function wireHistToggle(card, id) {
+  const histBtn = card.querySelector('[data-act="hist"]');
+  if (!histBtn) return;
+  histBtn.addEventListener('click', async () => {
+    const box = card.querySelector('.mb-au-hist');
+    if (!box.hidden) { box.hidden = true; return; }
+    box.hidden = false; box.textContent = '載入中…';
+    try { const { data } = await api.expenseLogs(id);
+      box.innerHTML = renderTrailRows(data.logs);
+    } catch { box.textContent = '歷程載入失敗'; }
+  });
+}
+
 async function renderSummary(body, dateStr, sid) {
   body.innerHTML = '<div class="mb-empty-state" style="display:block">載入中…</div>';
   const { data: dd } = await api.auditSummaryDates(sid);
@@ -74,6 +91,7 @@ async function renderSummary(body, dateStr, sid) {
   const dinp = body.querySelector('#mb-au-date');
   if (dinp) dinp.addEventListener('change', (ev) => { if (ev.target.value) renderSummary(body, ev.target.value, sid); });
   body.querySelectorAll('.au-thumb').forEach((img) => img.addEventListener('click', () => openImageLightbox(img.dataset.zoom)));
+  body.querySelectorAll('.mb-ro-card').forEach((card) => wireHistToggle(card, Number(card.dataset.id)));
 }
 
 async function overdueHtml(sid) {
@@ -220,15 +238,7 @@ function wireCards(body, onSubtotalChange, sid, readOnly = false) {
     const id = Number(card.dataset.id);
     const thumbEl = card.querySelector('.au-thumb');
     if (thumbEl) thumbEl.addEventListener('click', () => openImageLightbox(thumbEl.dataset.zoom));
-    const histBtn = card.querySelector('[data-act="hist"]');
-    if (histBtn) histBtn.addEventListener('click', async () => {
-      const box = card.querySelector('.mb-au-hist');
-      if (!box.hidden) { box.hidden = true; return; }
-      box.hidden = false; box.textContent = '載入中…';
-      try { const { data } = await api.expenseLogs(id);
-        box.innerHTML = renderTrailRows(data.logs);
-      } catch { box.textContent = '歷程載入失敗'; }
-    });
+    wireHistToggle(card, id);
     if (readOnly) return;                          // 經理唯讀：只看縮圖/歷程，不掛編輯/打勾
     const err = card.querySelector('[data-f="err"]');
     const cat = card.querySelector('[data-f="category"]');
