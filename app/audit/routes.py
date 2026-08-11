@@ -90,10 +90,16 @@ def _audit_maps(expenses):
     cids = {e.category_id for e in expenses if e.category_id}
     names = {u.id: display_name(u) for u in User.query.filter(User.id.in_(uids)).all()} if uids else {}
     cats = {c.id: c.name for c in Category.query.filter(Category.id.in_(cids)).all()} if cids else {}
-    # 哪些單有 AuditLog（含純改備註那種不會動 last_modified_at 的）——軌跡按鈕要不要顯示靠這個判斷
+    # 哪些單有 AuditLog（含純改備註那種不會動 last_modified_at 的）——軌跡按鈕要不要顯示靠這個判斷。
+    # 一定要套保留期濾網（與 /expenses/<id>/logs 用同一支 retention_cutoff），否則會出現
+    # 「按鈕顯示可點、按下去卻是空的」：AuditLog 超過保留期後查詢端立刻濾掉，但真刪是機會式
+    # 節流跑的，兩者之間有空窗，資料還在 DB 裡但已經查不到。
+    from app.audit.retention import retention_cutoff
+    cutoff = retention_cutoff(datetime.now(timezone.utc))
     eids = [e.id for e in expenses]
     log_ids = ({r[0] for r in db.session.query(AuditLog.expense_id)
-               .filter(AuditLog.expense_id.in_(eids)).distinct().all()}
+               .filter(AuditLog.expense_id.in_(eids), AuditLog.ts >= cutoff)
+               .distinct().all()}
                if eids else set())
     return names, cats, log_ids
 

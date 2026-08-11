@@ -1,5 +1,6 @@
 import time
 from datetime import datetime, timezone, date
+from decimal import Decimal
 from app.extensions import db
 from app.models import Store, User, Device, Expense
 
@@ -48,3 +49,32 @@ def test_pending_requires_manager(app):
     _seed(app)
     c = app.test_client(); c.set_cookie("device_uid", "dev1")
     assert c.get("/audit/pending").status_code == 401
+
+
+def test_pending_hides_trail_button_for_log_past_retention(app):
+    """歷程按鈕出不出現要跟「按下去拿不拿得到」用同一套保留期判斷：AuditLog 還在 DB、
+    但已超過保留期（機會式 purge 尚未跑到，故意不呼叫它模擬這個空窗）時，has_audit_log
+    要是 False，前端才不會顯示一顆按下去空空如也的歷程按鈕。"""
+    from datetime import timedelta
+    from app.models import AuditLog
+    from app.audit.retention import retention_cutoff
+    mgr_id, sid = _seed(app)
+    with app.app_context():
+        now = datetime.now(timezone.utc)
+        cutoff = retention_cutoff(now)
+        e_old = Expense(store_id=sid, created_by=mgr_id, status="submitted", created_at=now,
+                        business_date=date(2026, 7, 9), amount=Decimal("10"), submitted_at=now)
+        e_new = Expense(store_id=sid, created_by=mgr_id, status="submitted", created_at=now,
+                        business_date=date(2026, 7, 9), amount=Decimal("20"), submitted_at=now)
+        db.session.add_all([e_old, e_new]); db.session.commit()
+        # 超過保留期但故意不跑 maybe_purge_audit_logs，模擬「還在 DB、purge 還沒跑到」的空窗。
+        db.session.add(AuditLog(expense_id=e_old.id, actor_user_id=mgr_id, action="edit",
+                                before_json={}, after_json={}, ts=cutoff - timedelta(seconds=1)))
+        db.session.add(AuditLog(expense_id=e_new.id, actor_user_id=mgr_id, action="edit",
+                                before_json={}, after_json={}, ts=now))
+        db.session.commit()
+        e_old_id, e_new_id = e_old.id, e_new.id
+    body = _client(app, mgr_id).get("/audit/pending").get_json()
+    items = {it["id"]: it for g in body["groups"] for it in g["items"]}
+    assert items[e_old_id]["has_audit_log"] is False, "超過保留期的軌跡不該讓按鈕出現"
+    assert items[e_new_id]["has_audit_log"] is True
