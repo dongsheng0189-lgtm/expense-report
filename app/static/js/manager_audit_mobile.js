@@ -12,7 +12,10 @@ import {
 import { openImageLightbox } from './lightbox.js';
 import { wkConfirm } from './wk_modal.js';
 
-export async function renderAuditPane(container, { onSubtotalChange, sid = undefined, readOnly = false } = {}) {
+// onSubTab：子分頁切換時回呼（'pending' | 'summary'）。呼叫端用它決定 action bar 要不要顯示
+// ——交班/結班與「當前班即時小計」講的都是**當前班**，在「總表查詢」這個歷史唯讀畫面出現
+// 會讓人以為是在對所看的那一天操作（2026-08-12 使用者回報）。
+export async function renderAuditPane(container, { onSubtotalChange, sid = undefined, readOnly = false, onSubTab = null } = {}) {
   container.innerHTML = `
     <div class="mb-subtabs" role="tablist" aria-label="稽核子功能">
       <button class="mb-subtab active" data-sub="pending" type="button">待稽核</button>
@@ -23,6 +26,7 @@ export async function renderAuditPane(container, { onSubtotalChange, sid = undef
   const subs = container.querySelectorAll('.mb-subtab');
   const setSub = (name) => {
     subs.forEach((b) => b.classList.toggle('active', b.dataset.sub === name));
+    if (onSubTab) onSubTab(name);
     if (name === 'pending') renderPending(body, onSubtotalChange, sid, readOnly);
     else renderSummary(body, undefined, sid);
   };

@@ -42,6 +42,11 @@ export function showManagerApp(identity) {
   const panes = {};
   TABS.forEach((t) => { panes[t] = document.getElementById('mb-pane-' + t); });
   const actionbar = document.getElementById('mb-actionbar');
+  // action bar（交班/結班 + 當前班即時小計）只在「稽核 → 待稽核」顯示。
+  // 「總表查詢」是歷史唯讀畫面，把「對當前班的操作」擺在那裡會讓人以為是在對所看的那天
+  // 交班/結班（2026-08-12 使用者回報）。子分頁狀態由 renderAuditPane 的 onSubTab 回報。
+  let auditSub = 'pending';
+  const syncActionBar = () => { actionbar.hidden = !(state.tab === 'audit' && auditSub === 'pending'); };
 
   const reload = () => renderPane(state.tab);
   const refreshStores = async () => {
@@ -59,7 +64,10 @@ export function showManagerApp(identity) {
   function renderPane(name) {
     const el = panes[name];
     if (name === 'audit') {
-      renderAuditPane(el, { onSubtotalChange: paintSubtotal });
+      renderAuditPane(el, {
+        onSubtotalChange: paintSubtotal,
+        onSubTab: (sub) => { auditSub = sub; syncActionBar(); },
+      });
     } else if (name === 'logs') {
       el.innerHTML = '<div class="mb-pane-title" style="padding:12px 14px 0">操作記錄</div><div class="mb-admin-embed"></div>';
       renderLogs(el.querySelector('.mb-admin-embed'), identity, null); // Task 4：主管本店，storeId=null
@@ -80,7 +88,8 @@ export function showManagerApp(identity) {
     state.tab = name;
     document.querySelectorAll('.mb-toptab').forEach((t) => t.classList.toggle('active', t.dataset.tab === name));
     Object.entries(panes).forEach(([k, el]) => el.classList.toggle('active', k === name));
-    actionbar.hidden = (name !== 'audit');         // action bar 僅稽核顯示
+    if (name !== 'audit') auditSub = 'pending';    // 離開稽核就重置，回來預設待稽核
+    syncActionBar();
     document.querySelector('.mb-content').scrollTop = 0;
     renderPane(name);
   }
@@ -158,7 +167,7 @@ export function showManagerApp(identity) {
 
   refreshStores().then(() => {
     renderPane('audit');           // 進站預設稽核
-    actionbar.hidden = (state.tab !== 'audit');
+    syncActionBar();
     wireActionBar(actionbar, { onSubtotalChange: paintSubtotal }); // Task 2 提供；Task 1 若尚未有可先 no-op
   });
 }
