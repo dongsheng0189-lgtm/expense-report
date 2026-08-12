@@ -2,12 +2,6 @@ import { CalcEngine } from './calculator.js';
 import { convertAll } from './currency.js';
 import { loadRates } from './fx.js';
 import { canonicalToken, buildSequence, matchesSecret, withinWindow } from './secret.js';
-import { openAuth, openAuthTotp, showAppView } from './auth.js';
-import { showAdminPanel } from './admin.js';
-import { showReconcilePanel } from './reconcile.js';
-import { showEmployeeApp } from './employee_app.js';
-import { showManagerApp } from './manager_app.js';
-import { showSuperApp } from './super_app.js';
 import { setE2ESample } from './camera.js';
 import { reportBootTiming } from './boot_timing.js';
 import { applyBootConfig } from './boot_config.js';
@@ -194,8 +188,28 @@ document.querySelector('.keys').addEventListener('click', async (e) => {
   }
 });
 
-window.__openAuth = openAuth;
-window.__openAuthTotp = openAuthTotp;
+// 報帳層是另一包（線上＝js/report.js，本機＝js/report_entry.js 原始模組），**暗號正確
+// 才下載**，而且一律走網路拿最新（見 sw.js 的 network-only）。URL 由伺服器透過 boot 設定
+// 給，不是字面量——esbuild 因此不會把報帳層靜態併回 shell 裡。
+let reportModule = null;
+async function loadReport() {
+  if (reportModule) return reportModule;
+  await bootReady;
+  if (!cfg.reportUrl) throw new Error('no report url');
+  reportModule = await import(`/static/${cfg.reportUrl}`);
+  return reportModule;
+}
+
+// 失敗＝離線或載入不到報帳層。維持計算機的樣子，只給一句像計算機會講的話。
+const reportFailMsg = '無法連線，請確認網路後再試';
+window.__openAuth = async (seedMode) => {
+  try { (await loadReport()).openAuth(seedMode); }
+  catch { window.alert(reportFailMsg); }
+};
+window.__openAuthTotp = async () => {
+  try { (await loadReport()).openAuthTotp(); }
+  catch { window.alert(reportFailMsg); }
+};
 
 // 暗號一律開登入視窗、要求重新認證（PIN＋臉），不因 cfg.identity 已登入就跳過。
 // 理由（安全）：登出若沒真的生效（logout POST 失敗、或 SW 回了快取的舊 / 頁面，
