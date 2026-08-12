@@ -90,13 +90,19 @@ def _tw_date(dt):
 
 
 def last_handover_for_business_date(store_id, business_date):
-    """該帳務日「最後一次」結班；回 None＝那一班還沒結。
+    """該帳務日的**結班**（type='day'）；回 None＝那一班還沒結。
 
     帳務日↔結班的對應＝『台灣日期(closed_at) − 1 天』（與 list_business_days 同一套規則，
     見 2026-07-31 的修正），所以反推：closed_at 要落在「帳務日 +1 天」那個台灣日曆日內。
     用 UTC 區間 filter 而不是全撈回來再 loop：台灣沒有日光節約（固定 UTC+8），台灣日→UTC
     區間是精確換算不會有邊界誤差；讓 DB 端就收窄，且 closed_at 不論存成 naive UTC（SQLite）
-    或 aware UTC（Postgres）比較結果都一致（同 audit_logs() 既有的時間區間查法）。"""
+    或 aware UTC（Postgres）比較結果都一致（同 audit_logs() 既有的時間區間查法）。
+
+    ⚠️ **只找 type='day'**：營業日的邊界只由結班切（見 list_business_days），結班之後再按的
+    交班已經屬於**下一個營業日的當前班**。少了這個條件，主管在結班後又交班、再補建前一天的
+    單，就會掛到那次交班而跑到隔天去（2026-08-12 真機踩到：12 號下午結班歸 11 號，之後交了
+    一次班，補建的 11 號單子打勾後出現在 12 號、11 號反而看不到）。
+    同一個帳務日若結了兩次班（早班/晚班都按結班），仍取最後一次。"""
     if business_date is None:
         return None
     close_day = business_date + timedelta(days=1)
@@ -105,6 +111,7 @@ def last_handover_for_business_date(store_id, business_date):
     end = start + timedelta(days=1)
     return (Handover.query
             .filter(Handover.store_id == store_id,
+                    Handover.type == "day",
                     Handover.closed_at >= start, Handover.closed_at < end)
             .order_by(Handover.closed_at.desc(), Handover.id.desc())
             .first())

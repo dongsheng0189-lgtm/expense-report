@@ -295,3 +295,29 @@ def test_manager_entry_check_blocked_when_period_closed(app):
         e = db.session.get(Expense, eid)
         assert e.status == "submitted" and e.audited_at is None
         assert e.handover_id is None
+
+
+def test_manager_entry_ignores_shift_handover_after_day_close(app):
+    """結班之後再按的交班，已經屬於「下一個營業日的當前班」（營業日邊界只由 type='day'
+    切，見 app/audit/service.py::list_business_days）。回溯補掛必須掛在那天的**結班**上，
+    不能掛到之後那次交班——2026-08-12 真機踩到：主管在 12 號下午結班（歸 11 號）後又交了
+    一次班，接著補建 11 號的單，打勾後單子跑到 12 號、11 號反而看不到。"""
+    store_id, mgr_id, _, _ = _seed(app)
+    today = _tw_today()
+    bd = today - timedelta(days=1)
+    with app.app_context():
+        day_hid = _add_handover(store_id, mgr_id, _closed_at_on(today, 14))          # 結班：歸 bd
+        later_shift = _add_handover(store_id, mgr_id, _closed_at_on(today, 16), htype="shift")
+    c = _client(app, mgr_id)
+    eid = c.post("/audit/manual-entry",
+                 json={"business_date": bd.isoformat(), "amount": "500"}).get_json()["id"]
+    assert c.post(f"/audit/{eid}/check").status_code == 200
+    with app.app_context():
+        e = db.session.get(Expense, eid)
+        assert e.handover_id == day_hid, "應掛在該營業日的結班上"
+        assert e.handover_id != later_shift
+    # 顯示端一起鎖：單子要出現在帳務日那天，不是隔天
+    v = c.get(f"/audit/by-date?date={bd.isoformat()}").get_json()
+    assert [i["id"] for sh in v["shifts"] for i in sh["items"]] == [eid]
+    v2 = c.get(f"/audit/by-date?date={today.isoformat()}").get_json()
+    assert eid not in [i["id"] for sh in v2["shifts"] for i in sh["items"]]
