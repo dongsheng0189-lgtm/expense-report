@@ -24,7 +24,11 @@ let _role = null;
 let _blankTimer = null;
 let _logoutTimer = null;
 let _lastReset = 0;
-let _hiddenAt = 0;      // 切到背景的時刻；回前景時用它算「離開了多久」
+let _lastActiveAt = 0;  // 最後一次「真正活動」的時刻（活動事件／點黑幕恢復／剛啟動）。
+                        // 閒置時間一律從這裡算——不能用「最後一次進背景」，因為使用者中途
+                        // 喚醒手機看一眼（沒點黑幕又鎖回去）會把那個時刻洗掉，計時等於重來，
+                        // 明明離開一小時卻被判成「還在時效內」（2026-08-12 真機踩到）。
+                        // 伺服器端的閒置閘也是從最後一次請求算，基準一致。
 
 function _isBlanked() { return !!document.getElementById('idle-blank'); }
 
@@ -81,28 +85,42 @@ export async function resumeOrReload(hiddenMs, role, deps) {
 // 鎖屏/切背景後再打開，畫面必須是黑的，不能自動掀開露出資料
 // （2026-08-12 我一度把這條也改成自動恢復，使用者按 power 再開就直接看到主管畫面，
 //  是安全性退化，已改回）。
-export function visibleAction(hiddenMs, role) {
-  return shouldForceReload(hiddenMs, role) ? 'reload' : 'stay-blanked';
+export function visibleAction(idleMs, role) {
+  return shouldForceReload(idleMs, role) ? 'reload' : 'stay-blanked';
+}
+
+// 回到前景要做什麼。抽成純函式讓「規則」可測（測試鎖住三種結果與時效邊界）。
+// ⚠️ **接線本身測不到**：下面 _handleVisible 傳進來的是不是 _lastActiveAt，沒有 DOM 測試
+// 環境就驗不了（實測把它換成別的變數，全套測試照樣綠）。所以這裡寫清楚：
+// **一定要傳 lastActiveAt（最後一次真正活動）**，不能傳「最後一次進背景」的時刻——使用者
+// 中途喚醒手機看一眼（沒點黑幕又鎖回去）會把後者洗掉，離開一小時也會被判成還在時效內
+// （2026-08-12 真機踩到）。這條只能靠真機驗：離開超過 15 分鐘回來要直接看到計算機。
+export function decideOnVisible({ blanked, lastActiveAt, now, role }) {
+  if (!blanked) return 'noop';
+  return visibleAction(lastActiveAt ? now - lastActiveAt : 0, role);
+}
+
+function _idleMs() {
+  return _lastActiveAt ? Date.now() - _lastActiveAt : 0;
 }
 
 function _handleVisible() {
-  if (!_isBlanked()) return;
-  const hiddenMs = _hiddenAt ? Date.now() - _hiddenAt : 0;
-  if (visibleAction(hiddenMs, _role) === 'reload') window.location.href = '/';
+  const action = decideOnVisible({
+    blanked: _isBlanked(), lastActiveAt: _lastActiveAt, now: Date.now(), role: _role,
+  });
+  if (action === 'reload') window.location.href = '/';
   // 'stay-blanked'：黑幕原封不動，等使用者點（_tryResume）才問 server
 }
 
 // 點黑幕（使用者主動恢復）：問 server session 還在不在，在就掀開黑幕續用。
 async function _tryResume() {
-  const hiddenMs = _hiddenAt ? Date.now() - _hiddenAt : 0;
-  const r = await resumeOrReload(hiddenMs, _role, {
+  const r = await resumeOrReload(_idleMs(), _role, {
     fetch: (...a) => window.fetch(...a),
     location: window.location,
   });
   if (r === 'resume') {
-    _hiddenAt = 0;                // 用掉就清，避免下次前景閒置蓋黑時沿用到過期的舊時刻
     _removeBlank();
-    _resetIdle();
+    _resetIdle();                 // 這裡會把 _lastActiveAt 推到現在
   } else if (r === 'retry') {
     _rearmBlankTap();             // 網路失敗：留黑幕、可再點重試（不誤放行）
   }
@@ -113,6 +131,7 @@ function _logout() {
 }
 
 function _resetIdle() {
+  _lastActiveAt = Date.now();
   if (_blankTimer) clearTimeout(_blankTimer);
   if (_logoutTimer) clearTimeout(_logoutTimer);
   _blankTimer = setTimeout(_showBlank, BLANK_AFTER_MS);
@@ -129,8 +148,7 @@ function _onActivity() {
 
 function _onVisibility() {
   if (document.visibilityState === 'hidden') {
-    _hiddenAt = Date.now();
-    _showBlank();                 // 切背景/鎖屏立即蓋黑
+    _showBlank();                 // 切背景/鎖屏立即蓋黑（不碰 _lastActiveAt：進背景不是活動）
   } else {
     _handleVisible();             // 回前景自動判斷，不必等使用者點黑幕
   }
