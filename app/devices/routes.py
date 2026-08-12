@@ -73,13 +73,13 @@ def is_device_authorized(client_uid):
     return True
 
 
-@device_bp.post("/register-device")
-def register_device():
-    data = request.get_json(silent=True) or {}
-    fp = _clean_str(data.get("fingerprint"), 512)
-    body_uid = _clean_str(data.get("client_uid"), 64)
-    device_name = _clean_str(data.get("device_name"), 100) or "Unknown"
+def touch_device_from_request(fp=None, body_uid=None, device_name=None):
+    """依 cookie（或備援 uid）建立或更新裝置，回傳 (device, uid)。
 
+    `GET /api/v1/fx`（開機那一發）與舊的 `POST /register-device` 共用同一套邏輯——
+    不得有兩份行為不同的註冊路徑。呼叫端自己負責 `_set_uid_cookie(resp, uid)`。
+    """
+    device_name = _clean_str(device_name, 100) or "Unknown"
     uid = _get_cookie_uid() or body_uid
     uid = uid[:64] if uid else uid
 
@@ -103,7 +103,19 @@ def register_device():
         if fp:
             device.fingerprint = fp
     db.session.commit()
+    return device, uid
 
+
+@device_bp.post("/register-device")
+def register_device():
+    """舊的獨立註冊端點。前端已改由 `GET /api/v1/fx` 完成註冊（見 app/fx/routes.py），
+    但**不能移除**：快取裡的舊 shell 還會打這支，拿掉會變 404。"""
+    data = request.get_json(silent=True) or {}
+    device, uid = touch_device_from_request(
+        fp=_clean_str(data.get("fingerprint"), 512),
+        body_uid=_clean_str(data.get("client_uid"), 64),
+        device_name=data.get("device_name"),
+    )
     resp = jsonify(status="ok",
                    approved=device.is_approved,
                    revoked=device.is_revoked)
