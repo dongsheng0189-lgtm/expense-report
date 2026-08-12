@@ -12,9 +12,9 @@ import {
 import { openImageLightbox } from './lightbox.js';
 import { wkConfirm } from './wk_modal.js';
 
-// onSubTab：子分頁切換時回呼（'pending' | 'summary'）。呼叫端用它決定 action bar 要不要顯示
-// ——交班/結班與「當前班即時小計」講的都是**當前班**，在「總表查詢」這個歷史唯讀畫面出現
-// 會讓人以為是在對所看的那一天操作（2026-08-12 使用者回報）。
+// onSubTab(name, summaryIsCurrent)：子分頁切換／總表日期變更時回呼，呼叫端用 shouldShowActionBar
+// 決定 action bar 要不要顯示。總表查詢**看當前那一班時要留著**（打勾後會跳過來核對，看完在
+// 這裡按交班/結班很順手），翻到過去的營業日才隱藏（2026-08-12 使用者兩次裁決後的結論）。
 export async function renderAuditPane(container, { onSubtotalChange, sid = undefined, readOnly = false, onSubTab = null } = {}) {
   container.innerHTML = `
     <div class="mb-subtabs" role="tablist" aria-label="稽核子功能">
@@ -26,9 +26,15 @@ export async function renderAuditPane(container, { onSubtotalChange, sid = undef
   const subs = container.querySelectorAll('.mb-subtab');
   const setSub = (name) => {
     subs.forEach((b) => b.classList.toggle('active', b.dataset.sub === name));
-    if (onSubTab) onSubTab(name);
-    if (name === 'pending') renderPending(body, onSubtotalChange, sid, readOnly);
-    else renderSummary(body, undefined, sid);
+    if (name === 'pending') {
+      if (onSubTab) onSubTab('pending', false);
+      renderPending(body, onSubtotalChange, sid, readOnly);
+    } else {
+      // 先當成「不是當前」隱藏，等 renderSummary 查到日期清單再回報（避免載入中先閃一下）
+      if (onSubTab) onSubTab('summary', false);
+      renderSummary(body, undefined, sid,
+                    (isCurrent) => { if (onSubTab) onSubTab('summary', isCurrent); });
+    }
   };
   subs.forEach((b) => b.addEventListener('click', () => setSub(b.dataset.sub)));
   setSub('pending');
@@ -76,12 +82,27 @@ function wireHistToggle(card, id) {
   });
 }
 
-async function renderSummary(body, dateStr, sid) {
+// 「當前這一班」＝ business-days 清單（新到舊）的第一天。
+// ⚠️ 不能拿系統日期比：總表的日期分組跟著結班走，最後一次結班在 12 號時，當前未結班那批
+// 的標籤就是 12 號，即使今天已經 13 號。
+export function isCurrentBusinessDay(sel, dates) {
+  return !!sel && !!(dates && dates.length) && sel === dates[0];
+}
+
+// action bar（交班/結班 + 當前班即時小計）要不要顯示。
+// 待稽核一律有；總表查詢只有在看「當前這一班」時才有——打勾後會跳到總表查詢核對，
+// 看完在那裡按交班/結班很順手，但翻到過去的營業日還出現就會讓人以為是對那天操作。
+export function shouldShowActionBar({ sub, summaryIsCurrent }) {
+  return sub === 'pending' || (sub === 'summary' && !!summaryIsCurrent);
+}
+
+async function renderSummary(body, dateStr, sid, onCurrentChange = null) {
   body.innerHTML = '<div class="mb-empty-state" style="display:block">載入中…</div>';
   const { data: dd } = await api.auditSummaryDates(sid);
   const dates = (dd && dd.dates) || [];
   const today = dates[0] || '';
   const sel = dateStr || today;
+  if (onCurrentChange) onCurrentChange(isCurrentBusinessDay(sel, dates));
   const { data } = sel ? await api.auditByDate(sid, sel) : { data: { shifts: [], total: 0, count: 0 } };
   const shifts = data.shifts || [];
   const blocks = shifts.map((sh) => `
@@ -93,7 +114,9 @@ async function renderSummary(body, dateStr, sid) {
     ${blocks || '<div class="mb-empty-state" style="display:block">當天沒有單據</div>'}
     <div class="mb-day-total"><span class="l">當日總額</span><span class="v num">${formatMoney(data.total)}（${data.count} 筆）</span></div>`;
   const dinp = body.querySelector('#mb-au-date');
-  if (dinp) dinp.addEventListener('change', (ev) => { if (ev.target.value) renderSummary(body, ev.target.value, sid); });
+  if (dinp) dinp.addEventListener('change', (ev) => {
+    if (ev.target.value) renderSummary(body, ev.target.value, sid, onCurrentChange);
+  });
   body.querySelectorAll('.au-thumb').forEach((img) => img.addEventListener('click', () => openImageLightbox(img.dataset.zoom)));
   body.querySelectorAll('.mb-ro-card').forEach((card) => wireHistToggle(card, Number(card.dataset.id)));
 }

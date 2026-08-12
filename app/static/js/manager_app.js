@@ -3,7 +3,7 @@
 import { escapeHtml, isValidPin } from './admin_util.js';
 import { api } from './admin_api.js';
 import { mbToast, stopPaneCamera, postJSON, wireFontScale } from './mb_util.js';
-import { renderAuditPane, wireActionBar } from './manager_audit_mobile.js'; // Task 2/3 提供
+import { renderAuditPane, wireActionBar, shouldShowActionBar } from './manager_audit_mobile.js'; // Task 2/3 提供
 import { renderLogs } from './admin_logs.js';       // Task 4 接
 import { renderAccounts } from './admin_accounts.js'; // Task 4 接
 import { renderDevices } from './admin_devices.js';   // Task 4 接
@@ -42,11 +42,15 @@ export function showManagerApp(identity) {
   const panes = {};
   TABS.forEach((t) => { panes[t] = document.getElementById('mb-pane-' + t); });
   const actionbar = document.getElementById('mb-actionbar');
-  // action bar（交班/結班 + 當前班即時小計）只在「稽核 → 待稽核」顯示。
-  // 「總表查詢」是歷史唯讀畫面，把「對當前班的操作」擺在那裡會讓人以為是在對所看的那天
-  // 交班/結班（2026-08-12 使用者回報）。子分頁狀態由 renderAuditPane 的 onSubTab 回報。
+  // action bar（交班/結班 + 當前班即時小計）顯示條件見 shouldShowActionBar：
+  // 待稽核一律有；總表查詢只有在看「當前這一班」時才有（翻到過去的營業日就隱藏，
+  // 否則會讓人以為是在對所看的那天交班/結班）。狀態由 renderAuditPane 的 onSubTab 回報。
   let auditSub = 'pending';
-  const syncActionBar = () => { actionbar.hidden = !(state.tab === 'audit' && auditSub === 'pending'); };
+  let summaryIsCurrent = false;
+  const syncActionBar = () => {
+    actionbar.hidden = !(state.tab === 'audit'
+                         && shouldShowActionBar({ sub: auditSub, summaryIsCurrent }));
+  };
 
   const reload = () => renderPane(state.tab);
   const refreshStores = async () => {
@@ -66,7 +70,7 @@ export function showManagerApp(identity) {
     if (name === 'audit') {
       renderAuditPane(el, {
         onSubtotalChange: paintSubtotal,
-        onSubTab: (sub) => { auditSub = sub; syncActionBar(); },
+        onSubTab: (sub, isCurrent) => { auditSub = sub; summaryIsCurrent = !!isCurrent; syncActionBar(); },
       });
     } else if (name === 'logs') {
       el.innerHTML = '<div class="mb-pane-title" style="padding:12px 14px 0">操作記錄</div><div class="mb-admin-embed"></div>';
@@ -88,7 +92,7 @@ export function showManagerApp(identity) {
     state.tab = name;
     document.querySelectorAll('.mb-toptab').forEach((t) => t.classList.toggle('active', t.dataset.tab === name));
     Object.entries(panes).forEach(([k, el]) => el.classList.toggle('active', k === name));
-    if (name !== 'audit') auditSub = 'pending';    // 離開稽核就重置，回來預設待稽核
+    if (name !== 'audit') { auditSub = 'pending'; summaryIsCurrent = false; }   // 離開稽核就重置
     syncActionBar();
     document.querySelector('.mb-content').scrollTop = 0;
     renderPane(name);
