@@ -180,8 +180,8 @@ async function renderSummary(body, sid, dateStr) {
     </div>`).join('');
   body.innerHTML = `
     <div class="au-day-nav">日期：<input type="date" id="au-day-date" value="${sel}"${today ? ` max="${today}"` : ''}></div>
-    ${shiftBlocks || '<div class="wk-empty">當天沒有單據</div>'}
-    <div class="au-daytotal">當日總額 <b>${formatMoney(data.total)}</b>（${data.count} 筆）</div>`;
+    <div class="au-daytotal">當日總額 <b>${formatMoney(data.total)}</b>（${data.count} 筆）</div>
+    ${shiftBlocks || '<div class="wk-empty">當天沒有單據</div>'}`;
   const dinp = body.querySelector('#au-day-date');
   if (dinp) dinp.addEventListener('change', (ev) => {
     if (ev.target.value) renderSummary(body, sid, ev.target.value);

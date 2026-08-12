@@ -111,8 +111,8 @@ async function renderSummary(body, dateStr, sid, onCurrentChange = null) {
     <div class="mb-cardlist">${sh.items.map(roCardHtml).join('')}</div>`).join('');
   body.innerHTML = `
     <div class="mb-au-daynav">營業日 <input type="date" id="mb-au-date" value="${sel}"${today ? ` max="${today}"` : ''}></div>
-    ${blocks || '<div class="mb-empty-state" style="display:block">當天沒有單據</div>'}
-    <div class="mb-day-total"><span class="l">當日總額</span><span class="v num">${formatMoney(data.total)}（${data.count} 筆）</span></div>`;
+    <div class="mb-day-total"><span class="l">當日總額</span><span class="v num">${formatMoney(data.total)}（${data.count} 筆）</span></div>
+    ${blocks || '<div class="mb-empty-state" style="display:block">當天沒有單據</div>'}`;
   const dinp = body.querySelector('#mb-au-date');
   if (dinp) dinp.addEventListener('change', (ev) => {
     if (ev.target.value) renderSummary(body, ev.target.value, sid, onCurrentChange);

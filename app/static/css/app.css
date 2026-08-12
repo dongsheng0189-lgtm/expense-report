@@ -238,7 +238,8 @@ html[data-fs="lg"] { --mb-fs: 1.35; }
   cursor: pointer; display: flex; align-items: center; justify-content: center; }
 .au-day-nav { margin: 8px 0; font-size: calc(.9rem * var(--mb-fs)); }
 .au-day-nav select, .au-day-nav input[type="date"] { font-size: calc(16px * var(--mb-fs)); padding: 4px; }
-.au-daytotal { margin: 12px 0; font-size: calc(1rem * var(--mb-fs)); text-align: right; }
+/* 總額改排在日期列下方（一進來就看得到），所以下緣留白比上緣多一點，與班次區塊分開 */
+.au-daytotal { margin: 4px 0 14px; font-size: calc(1rem * var(--mb-fs)); text-align: right; }
 .au-daytotal b { color: #007aff; font-size: calc(1.15rem * var(--mb-fs)); }
 tr.au-int { cursor: pointer; }
 tr.au-int:hover { background: #f5faff; }
@@ -1166,7 +1167,7 @@ html[data-fs="lg"] .mb-fs-btn{ font-size:21px; }
 .mb-shift-head .sum{ font-size:calc(13px * var(--mb-fs)); color:var(--wk-faint); }
 .mb-shift-head .sum b{ color:var(--wk-ink); font-weight:700; }
 
-.mb-day-total{ margin-top:4px; padding:13px 14px; border-radius:var(--wk-radius);
+.mb-day-total{ margin:0 0 12px; padding:13px 14px; border-radius:var(--wk-radius);
   background:var(--wk-surface); border:1px solid var(--wk-line);
   display:flex; justify-content:space-between; align-items:baseline; font-weight:700; }
 .mb-day-total .l{ font-size:calc(13.5px * var(--mb-fs)); color:var(--wk-muted); }
