@@ -1,14 +1,21 @@
 /**
- * Service Worker — PWA 離線殼
- *   - /static/manifest.json、/static/icons/*：cache-first + 背景更新（非程式碼，見下）
- *   - 其餘 /static/*（js/css）：network-first（線上永遠拿最新，離線退回快取讓計算機幌子可用）
- *   - /auth/*、/face/*、/api/*：network-first 且「絕不快取」（認證/影像/匯率）
- *   - 導覽：network-first，離線 fallback 到快取
+ * Service Worker — PWA 離線殼 + 開 App 不等網路
+ *   - 導覽（'/'）、/static/css、/static/js/calc.js：**cache-first + 背景更新**
+ *   - /static/js/report.js（報帳層）：**network-only，絕不快取**（一律最新）
+ *   - /static/manifest.json、/static/icons/*：cache-first + 背景更新
+ *   - /auth/*、/face/*、/api/*、/expenses/*：network-first 且絕不快取
  * 所有分支保證回傳 Response（避免 respondWith(undefined) 例外）。
+ *
+ * 為什麼幌子層要 cache-first（2026-08-12 實測）：手機從深度休眠醒來時，行動網路要重新
+ * 連上基地台——真機量到一次 `ttfb=15118`（15 秒！）而伺服器端只花 23ms。只要開 App 這條
+ * 路徑上還有任何一個必須等網路的東西，就會被放大成幾秒到十幾秒。唯一的解是不碰網路。
+ *
+ * 前提（已在 2026-08-12 完成）：`/` 這一頁已經不含任何 per-device 狀態（暗號雜湊等改由
+ * GET /api/v1/fx 帶回），否則快取一份「當時尚未核准」的 HTML 會讓新核准的裝置打暗號沒反應。
  */
 // CACHE_NAME 現在只用於「離線快取的版本命名」；因 js/css 仍是 network-first，
 // 前端改動線上會即時生效、不再需要為了讓改動生效而 bump（bump 只影響離線快取汰換）。
-const CACHE_NAME = 'calc-v152';
+const CACHE_NAME = 'calc-v153';
 const STATIC_URLS = [
   '/',
   '/static/css/app.css',
@@ -45,17 +52,21 @@ self.addEventListener('activate', (event) => {
   self.clients.claim();
 });
 
-// 導覽專用 network-first：優先用 Navigation Preload 已經在跑的那個請求（與 SW 開機並行），
-// 沒有預載（首次啟用、瀏覽器不支援）才自己發。離線時退回快取的殼，計算機幌子仍可用。
-async function navigationFirst(event) {
-  try {
-    const preloaded = await event.preloadResponse;
-    if (preloaded) return preloaded;
-    return await fetch(event.request);
-  } catch (err) {
-    const cached = await caches.match(event.request);
-    return cached || Response.error();
-  }
+// 導覽：cache-first + 背景更新。命中快取就直接回（開 App 零網路），背景用 Navigation
+// Preload 已經在跑的那個請求（或自己 fetch）更新快取，下次開就是新版。
+// ⚠️ 就算用了快取也要把 preloadResponse 消化掉，否則瀏覽器會警告預載回應沒人用。
+async function cachedNavigation(event) {
+  const cache = await caches.open(CACHE_NAME);
+  const cached = await cache.match(event.request);
+  const update = (async () => {
+    try {
+      const resp = (await event.preloadResponse) || await fetch(event.request);
+      if (resp && resp.ok) cache.put(event.request, resp.clone());
+      return resp;
+    } catch (err) { return null; }
+  })();
+  if (cached) return cached;
+  return (await update) || (await cache.match('/')) || Response.error();
 }
 
 async function networkFirst(request) {
@@ -67,22 +78,24 @@ async function networkFirst(request) {
   }
 }
 
-// 靜態資產 network-first：線上永遠拿最新並回寫快取；離線/失敗才退回快取。
-async function staticNetworkFirst(request) {
+// 幌子層（CSS / shell JS）：先用快取回應（開 App 零網路），同時在背景抓新的存起來，
+// 下次開就是新版。新 SW 接管時 base.html 的 controllerchange 會重載一次，落差就收斂了。
+// cache:'reload' → 背景那一抓繞過瀏覽器 HTTP 快取，否則 4hr HTTP 快取會讓新版永遠進不來。
+async function staleWhileRevalidate(request) {
   const cache = await caches.open(CACHE_NAME);
-  try {
-    // cache:'reload' → 直接向伺服器抓、繞過瀏覽器 HTTP 快取（否則 4hr HTTP 快取會回舊 JS）。
-    const resp = await fetch(request, { cache: 'reload' });
-    if (resp && resp.ok) {
-      cache.put(request, resp.clone());
-      return resp;
-    }
-    const cached = await cache.match(request);
-    return cached || resp;   // 非 ok（暫時 5xx 等）→ 有快取先兜底
-  } catch (err) {
-    const cached = await cache.match(request);
-    return cached || Response.error();
-  }
+  const cached = await cache.match(request);
+  const fetching = fetch(request, { cache: 'reload' })
+    .then((resp) => { if (resp && resp.ok) cache.put(request, resp.clone()); return resp; })
+    .catch(() => null);
+  if (cached) return cached;          // 命中快取：不等網路
+  const fresh = await fetching;
+  return fresh || Response.error();   // 首次載入（快取還沒有）只能等網路
+}
+
+// 報帳層：一律最新、絕不快取。拿不到就讓 main.js 的 import() 失敗、顯示「無法連線」。
+// 這條必須排在 /static/ 的快取分支之前，否則報帳程式碼會被快取住。
+function isReportBundle(pathname) {
+  return pathname === '/static/js/report.js' || pathname === '/static/js/report_entry.js';
 }
 
 // 非程式碼的靜態資產：PWA 安裝資訊與 icon。這類檔案**不可能造成「吃到舊程式碼」**
@@ -122,6 +135,12 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  // 報帳層：network-only（必須排在 /static/ 之前）
+  if (isReportBundle(url.pathname)) {
+    event.respondWith(fetch(event.request));
+    return;
+  }
+
   // 認證/影像/匯率：network-first，絕不快取
   if (url.pathname.startsWith('/auth/') ||
       url.pathname.startsWith('/face/') ||
@@ -132,16 +151,15 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 靜態(js/css)：network-first（根治「吃舊快取」——線上一律先拿最新，順手更新快取；
-  // 抓不到才退回快取，讓計算機離線幌子仍可用）。這樣改前端不必再 bump/手動清快取。
+  // 靜態(js/css)：cache-first + 背景更新（開 App 不等網路）
   if (url.pathname.startsWith('/static/')) {
-    event.respondWith(staticNetworkFirst(event.request));
+    event.respondWith(staleWhileRevalidate(event.request));
     return;
   }
 
-  // 導覽（含 '/'）：network-first + Navigation Preload
+  // 導覽（含 '/'）：cache-first + 背景更新
   if (event.request.mode === 'navigate') {
-    event.respondWith(navigationFirst(event));
+    event.respondWith(cachedNavigation(event));
     return;
   }
   event.respondWith(networkFirst(event.request));
