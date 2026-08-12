@@ -9,6 +9,7 @@ import { showEmployeeApp } from './employee_app.js';
 import { showManagerApp } from './manager_app.js';
 import { showSuperApp } from './super_app.js';
 import { setE2ESample } from './camera.js';
+import { reportBootTiming } from './boot_timing.js';
 
 const cfg = JSON.parse(document.getElementById('app-config').textContent);
 
@@ -192,6 +193,9 @@ window.__openAuthTotp = openAuthTotp;
 
 initFx();
 renderCalc();
+
+// 開機耗時回報：等 load 之後才有 loadEventEnd，再排一個 macrotask 讓該事件先寫完。
+window.addEventListener('load', () => { setTimeout(() => reportBootTiming(), 0); });
 
 // 開頁即註冊裝置：未知裝置進待核准佇列（已核准者更新 last_seen；cookie 去重）
 (async () => {

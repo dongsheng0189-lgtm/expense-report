@@ -20,7 +20,7 @@ import logging
 import os
 import time
 
-from flask import g, request
+from flask import Blueprint, current_app, g, request
 
 logger = logging.getLogger("app.timing")
 
@@ -69,3 +69,32 @@ def init_request_timing(app):
                 elapsed_ms, uptime_s,
             )
         return response
+
+
+# 客戶端開機耗時回報。伺服器端的數字已經證明「origin 只花 20~30ms」，剩下的時間
+# （SW 冷啟動、TLS、JS 解析、首次繪製）只有瀏覽器量得到，所以讓前端用 sendBeacon
+# 送回來，寫進同一份 log 就能一起看。診斷完可以把 CLIENT_TIMING_ENABLED 設 false 關掉。
+boot_timing_bp = Blueprint("boot_timing", __name__)
+
+# 只認這幾個欄位，其餘一律丟掉：避免任何使用者資料透過這條路徑寫進 log。
+_TIMING_FIELDS = ("sw", "ttfb", "html", "fcp", "dcl", "load")
+_MAX_MS = 600000   # 10 分鐘，超過視為無效值（不讓 log 被灌垃圾）
+
+
+@boot_timing_bp.post("/api/v1/boot-timing")
+def boot_timing():
+    """前端 sendBeacon 回報的開機耗時。永遠回 204：這是觀測，不能反過來影響 App。"""
+    if not current_app.config.get("CLIENT_TIMING_ENABLED", True):
+        return "", 204
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return "", 204
+
+    nav_type = data.get("type")
+    nav_type = nav_type if nav_type in ("navigate", "reload", "back_forward", "prerender") else "?"
+    parts = []
+    for k in _TIMING_FIELDS:
+        v = data.get(k)
+        parts.append("%s=%s" % (k, int(v) if isinstance(v, (int, float)) and 0 <= v <= _MAX_MS else "-"))
+    logger.info("[client-timing] type=%s %s", nav_type, " ".join(parts))
+    return "", 204

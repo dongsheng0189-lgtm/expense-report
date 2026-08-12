@@ -39,8 +39,9 @@ def create_app(config_object=None):
 
     # 請求耗時觀測（診斷「冷啟動卡住」用）。gunicorn 預設 access log 不含耗時欄位，
     # 而「慢」不產生 error log，所以不埋這個就查不到任何線索。詳見 app/timing.py。
-    from app.timing import init_request_timing
+    from app.timing import init_request_timing, boot_timing_bp
     init_request_timing(app)
+    app.register_blueprint(boot_timing_bp)   # /api/v1/boot-timing：客戶端量到的開機耗時
 
     @app.get("/health")
     def health():
