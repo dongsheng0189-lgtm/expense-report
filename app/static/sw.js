@@ -8,7 +8,7 @@
  */
 // CACHE_NAME 現在只用於「離線快取的版本命名」；因 js/css 仍是 network-first，
 // 前端改動線上會即時生效、不再需要為了讓改動生效而 bump（bump 只影響離線快取汰換）。
-const CACHE_NAME = 'calc-v151';
+const CACHE_NAME = 'calc-v152';
 const STATIC_URLS = [
   '/',
   '/static/css/app.css',
@@ -32,12 +32,31 @@ self.addEventListener('install', (event) => {
 });
 
 self.addEventListener('activate', (event) => {
-  event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))))
-  );
+  event.waitUntil((async () => {
+    // Navigation Preload：App 被滑掉後 SW 也會被系統終止，下次開 App 的導覽請求原本要
+    // 「先等 SW 開機、再由 fetch handler 發出」＝兩段串起來等。開了之後瀏覽器會在啟動
+    // SW 的**同時**就把導覽請求送出去，兩件事並行，省掉等 SW 開機那段。
+    if (self.registration.navigationPreload) {
+      try { await self.registration.navigationPreload.enable(); } catch (e) { /* 不支援就算了 */ }
+    }
+    const keys = await caches.keys();
+    await Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)));
+  })());
   self.clients.claim();
 });
+
+// 導覽專用 network-first：優先用 Navigation Preload 已經在跑的那個請求（與 SW 開機並行），
+// 沒有預載（首次啟用、瀏覽器不支援）才自己發。離線時退回快取的殼，計算機幌子仍可用。
+async function navigationFirst(event) {
+  try {
+    const preloaded = await event.preloadResponse;
+    if (preloaded) return preloaded;
+    return await fetch(event.request);
+  } catch (err) {
+    const cached = await caches.match(event.request);
+    return cached || Response.error();
+  }
+}
 
 async function networkFirst(request) {
   try {
@@ -120,7 +139,11 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 導覽（含 '/'）：network-first
+  // 導覽（含 '/'）：network-first + Navigation Preload
+  if (event.request.mode === 'navigate') {
+    event.respondWith(navigationFirst(event));
+    return;
+  }
   event.respondWith(networkFirst(event.request));
 });
 
