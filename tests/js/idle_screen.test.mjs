@@ -1,0 +1,64 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { shouldForceReload, resumeOrReload } from '../../app/static/js/idle_screen.js';
+
+// 2026-08-12：回到 App 看到的是全黑畫面、要先點一下才會問 session，過期再整頁重導。
+// 改成回前景自動判斷；離開時間已超過 session 時效就直接重載，連問都不必問。
+
+test('shouldForceReload：一般角色離開 15 分以上＝必然過期', () => {
+  assert.equal(shouldForceReload(15 * 60 * 1000, 'employee'), true);
+  assert.equal(shouldForceReload(15 * 60 * 1000 - 1, 'employee'), false);
+});
+
+test('shouldForceReload：會計是 30 分', () => {
+  assert.equal(shouldForceReload(20 * 60 * 1000, 'accountant'), false);
+  assert.equal(shouldForceReload(30 * 60 * 1000, 'accountant'), true);
+});
+
+test('shouldForceReload：時鐘倒退（負值）保守當成過期', () => {
+  assert.equal(shouldForceReload(-1000, 'employee'), true);
+});
+
+test('resumeOrReload：超過時效 → 不打任何請求就導向 /', async () => {
+  let called = 0;
+  const loc = { href: '/somewhere' };
+  const r = await resumeOrReload(60 * 60 * 1000, 'employee', {
+    fetch: async () => { called += 1; return { status: 200, json: async () => ({}) }; },
+    location: loc,
+  });
+  assert.equal(r, 'reload');
+  assert.equal(called, 0);          // 這是本 task 的重點：最常見的路徑零請求
+  assert.equal(loc.href, '/');
+});
+
+test('resumeOrReload：未超過時效且 session 還在 → 續用，只問一次', async () => {
+  let called = 0;
+  const loc = { href: '/x' };
+  const r = await resumeOrReload(1000, 'employee', {
+    fetch: async () => { called += 1; return { status: 200, json: async () => ({ status: 'ok' }) }; },
+    location: loc,
+  });
+  assert.equal(r, 'resume');
+  assert.equal(called, 1);
+  assert.equal(loc.href, '/x');     // 沒有導覽
+});
+
+test('resumeOrReload：未超過時效但 session 已失效 → 導向 /', async () => {
+  const loc = { href: '/x' };
+  const r = await resumeOrReload(1000, 'employee', {
+    fetch: async () => ({ status: 401, json: async () => ({}) }),
+    location: loc,
+  });
+  assert.equal(r, 'reload');
+  assert.equal(loc.href, '/');
+});
+
+test('resumeOrReload：網路失敗 → 不導覽也不續用（黑幕留著可再試）', async () => {
+  const loc = { href: '/x' };
+  const r = await resumeOrReload(1000, 'employee', {
+    fetch: async () => { throw new Error('offline'); },
+    location: loc,
+  });
+  assert.equal(r, 'retry');
+  assert.equal(loc.href, '/x');
+});

@@ -1,11 +1,17 @@
 // 客端閒置黑幕保護（登入後啟動）。
 // - 閒置 5 分鐘 → 蓋全螢幕不透明黑幕（遮住所有資料）。
 // - App 切到背景/鎖螢幕（visibilitychange=hidden）→ 立即蓋黑（連 App 切換器縮圖也是黑的）。
-// - 點黑幕（回來）→ 問 server `GET /auth/session`：session 還在(200)→清黑幕續用（同時續期）；
-//   已過/未登入(401)→ 導回計算機（/）。
+// - **回到前景（visibilitychange=visible）→ 自動判斷，不必等使用者點黑幕**：
+//   離開時間已超過 session 時效 → 直接導回計算機（`/`），**連問都不問**（最常見的路徑零請求）；
+//   還在時效內 → 問一次 `GET /auth/session`：200 清黑幕續用；否則導回計算機。
+//   （點黑幕仍會觸發同一段邏輯，當作 visibilitychange 沒發生時的後備。）
 // - 閒置滿 session 時間（會計 30 分、其他 15 分）→ 本機計時器自動導回計算機。
-// 不輪詢：只在「點黑幕」互動時 ping 一次 server；其餘全靠本機計時器/事件。
+// 不輪詢：只在「回前景且仍在時效內」時 ping 一次 server；其餘全靠本機計時器/事件。
 // server 的閒置閘（app/auth/gates.py::_idle_gate）才是 session 是否有效的權威，故用 ping 判定。
+//
+// **為什麼過期是整頁重導而不是原地切回計算機**：全庫每一條回計算機的路徑都是整頁重載，
+// 「看到計算機就一定沒有殘留」這個保證是瀏覽器給的，不是清理程式碼給的（模組層狀態、
+// 掛在 body 的浮層、相機串流都不會自己消失）。速度改由 SW 快取解決，不動這個保證。
 
 const BLANK_AFTER_MS = 5 * 60 * 1000;              // 閒置 5 分鐘蓋黑幕
 const SESSION_MS_BY_ROLE = { accountant: 30 * 60 * 1000 };
@@ -14,9 +20,11 @@ const ACTIVITY_EVENTS = ['pointerdown', 'keydown', 'touchstart', 'mousemove', 's
 
 let _started = false;
 let _sessionMs = DEFAULT_SESSION_MS;
+let _role = null;
 let _blankTimer = null;
 let _logoutTimer = null;
 let _lastReset = 0;
+let _hiddenAt = 0;      // 切到背景的時刻；回前景時用它算「離開了多久」
 
 function _isBlanked() { return !!document.getElementById('idle-blank'); }
 
@@ -40,22 +48,53 @@ function _rearmBlankTap() {
   if (ov) ov.addEventListener('pointerdown', (e) => { e.preventDefault(); _tryResume(); }, { once: true });
 }
 
-// 點黑幕：問 server session 是否還在。在→續用；過期/未登入→回計算機；網路失敗→留黑幕可重點。
-async function _tryResume() {
-  try {
-    const res = await fetch('/auth/session', { headers: { Accept: 'application/json' } });
-    const data = await res.json().catch(() => ({}));
-    if (res.status === 200 && data.status === 'ok') {
-      _removeBlank();
-      _resetIdle();               // 續用，重新計時
-      return;
-    }
-  } catch {
-    _rearmBlankTap();             // 網路失敗：保守留黑幕、可再點重試（不誤放行）
-    return;
-  }
-  window.location.href = '/';     // session 過期/未登入 → 回計算機
+// 回前景時「離開了多久」是唯一可信的依據：背景分頁的計時器會被系統節流，
+// 不能假設 _logoutTimer 準時觸發。負值（使用者調過時鐘）保守當成過期。
+export function shouldForceReload(hiddenMs, role) {
+  if (!(hiddenMs >= 0)) return true;
+  return hiddenMs >= sessionMsForRole(role);
 }
+
+// 回傳 'reload'（已導向 /）、'resume'（session 還在，可續用）或 'retry'（網路失敗，留黑幕）。
+// deps 讓測試注入假的 fetch/location；正式呼叫端傳真的。
+export async function resumeOrReload(hiddenMs, role, deps) {
+  const { fetch: fetchFn, location: loc } = deps;
+  if (shouldForceReload(hiddenMs, role)) {
+    loc.href = '/';               // 必然過期：連問都不必問，這是最常見的路徑
+    return 'reload';
+  }
+  let ok = false;
+  try {
+    const res = await fetchFn('/auth/session', { headers: { Accept: 'application/json' } });
+    const data = await res.json().catch(() => ({}));
+    ok = res.status === 200 && data.status === 'ok';
+  } catch {
+    return 'retry';               // 網路失敗：不誤放行、也不強制登出
+  }
+  if (ok) return 'resume';
+  loc.href = '/';
+  return 'reload';
+}
+
+// 蓋著黑幕時回到前景（或使用者點了黑幕）就走這裡。
+async function _handleVisible() {
+  if (!_isBlanked()) return;
+  const hiddenMs = _hiddenAt ? Date.now() - _hiddenAt : 0;
+  const r = await resumeOrReload(hiddenMs, _role, {
+    fetch: (...a) => window.fetch(...a),
+    location: window.location,
+  });
+  if (r === 'resume') {
+    _hiddenAt = 0;                // 用掉就清，避免下次前景閒置蓋黑時沿用到過期的舊時刻
+    _removeBlank();
+    _resetIdle();
+  } else if (r === 'retry') {
+    _rearmBlankTap();             // 留黑幕、可再點重試
+  }
+}
+
+// 點黑幕：與回前景走同一段邏輯（visibilitychange 沒發生時的後備）。
+function _tryResume() { _handleVisible(); }
 
 function _logout() {
   window.location.href = '/';     // 頁面 reload 自然停掉 watcher
@@ -77,7 +116,12 @@ function _onActivity() {
 }
 
 function _onVisibility() {
-  if (document.visibilityState === 'hidden') _showBlank();   // 切背景/鎖屏立即蓋黑
+  if (document.visibilityState === 'hidden') {
+    _hiddenAt = Date.now();
+    _showBlank();                 // 切背景/鎖屏立即蓋黑
+  } else {
+    _handleVisible();             // 回前景自動判斷，不必等使用者點黑幕
+  }
 }
 
 // 測試/純邏輯用：依角色回 session 毫秒。
@@ -88,7 +132,8 @@ export function sessionMsForRole(role) {
 export function startIdleScreen(identity) {
   if (_started) return;
   _started = true;
-  _sessionMs = sessionMsForRole(identity && identity.role);
+  _role = (identity && identity.role) || null;
+  _sessionMs = sessionMsForRole(_role);
   ACTIVITY_EVENTS.forEach((ev) => window.addEventListener(ev, _onActivity, { passive: true }));
   document.addEventListener('visibilitychange', _onVisibility);
   _resetIdle();
