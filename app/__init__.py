@@ -21,7 +21,7 @@ def create_app(config_object=None):
 
     # 前端載入模式：打包產物在不在，只在啟動時判斷一次（比照 APP_VERSION）
     import logging
-    from app.assets import detect_js_bundle
+    from app.assets import detect_js_bundle, detect_js_report
     app.config["JS_BUNDLE"] = detect_js_bundle(app.static_folder)
     _mode = (
         "bundle（%s）" % app.config["JS_BUNDLE"]
@@ -29,6 +29,10 @@ def create_app(config_object=None):
         else "未打包（45 支 ES module）"
     )
     logging.getLogger("app.assets").warning("[assets] 前端載入模式：%s", _mode)
+    # 報帳層是另一個產物（暗號正確才動態載入，見 app/static/js/main.js::loadReport）
+    app.config["JS_REPORT"] = detect_js_report(app.static_folder)
+    logging.getLogger("app.assets").warning(
+        "[assets] 報帳層載入模式：%s", app.config["JS_REPORT"])
 
     from app.extensions import db, migrate, limiter
     db.init_app(app)

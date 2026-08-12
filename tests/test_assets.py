@@ -1,7 +1,7 @@
 import re
 from pathlib import Path
 
-from app.assets import detect_js_bundle
+from app.assets import detect_js_bundle, detect_js_report
 
 
 def test_detect_returns_relative_path_when_bundle_exists(tmp_path):
@@ -44,3 +44,29 @@ def test_entry_imports_match_index_fallback_modules():
     entry = _entry_imports()
     assert entry, "entry.js 解析不到任何 import：不是檔案被改壞，就是這裡的解析方式失效"
     assert entry == _index_fallback_modules()
+
+
+# ---- 報帳層（Task 5：拆成兩個產物）----------------------------------------
+
+def test_detect_report_returns_bundle_when_exists(tmp_path):
+    js = tmp_path / "js"
+    js.mkdir()
+    (js / "report.js").write_text("// bundle", encoding="utf-8")
+    assert detect_js_report(str(tmp_path)) == "js/report.js"
+
+
+def test_detect_report_falls_back_to_source_entry(tmp_path):
+    """本機沒有產物時指向原始入口——維持「改 JS 存檔即生效、免裝 node」。
+    注意這裡與 detect_js_bundle 不同：它回 None（讓 index.html 走另一個分支），
+    報帳層則一律要有 URL 可 import，所以回 fallback 而不是 None。"""
+    (tmp_path / "js").mkdir()
+    assert detect_js_report(str(tmp_path)) == "js/report_entry.js"
+
+
+def test_detect_report_handles_missing_static_folder():
+    assert detect_js_report(None) == "js/report_entry.js"
+
+
+def test_report_entry_source_exists():
+    # 未打包模式唯一的 fallback 就是這支原始檔，不在就整個報帳層載不起來
+    assert (_ROOT / "app/static/js/report_entry.js").is_file()

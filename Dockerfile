@@ -1,6 +1,6 @@
 # ── 前端打包 ───────────────────────────────────────────────────────────────
-# 45 支 ES module 打成單一 app/static/js/calc.js。開 App 從 45 請求 / 4 層 import
-# 瀑布（約 3.7 秒）降成 1 請求 / 1 層。
+# 打成兩個產物：幌子層 calc.js（開 App 只需要它，約 10KB）與報帳層 report.js（暗號正確
+# 才下載，約 166KB）。原本 45 支 ES module / 4 層 import 瀑布約 3.7 秒。
 # 排在最前面且只 COPY 需要的東西 ⇒ 只有 package 檔或前端 JS 改動才會重跑；
 # buildx 也會讓這段與下面的 pip 平行跑。
 FROM node:22-alpine AS jsbuild
@@ -44,7 +44,10 @@ COPY . .
 
 # 打包產物（.gitignore 排除，所以只能從 jsbuild stage 拿）。
 # ⚠️ 順序重要：必須在 COPY . . 之後，否則會被整包 COPY 蓋掉。
+# ⚠️ **兩個產物都要 COPY**：calc.js 是計算機幌子層、report.js 是報帳層（暗號正確才載入）。
+#    只 COPY 一個的話，線上就只剩計算機、打暗號會顯示「無法連線」。
 COPY --from=jsbuild /build/app/static/js/calc.js app/static/js/calc.js
+COPY --from=jsbuild /build/app/static/js/report.js app/static/js/report.js
 
 # 驗證 dlib 已裝好（零編譯）
 RUN python -c "import dlib; print('dlib OK')"

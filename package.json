@@ -1,9 +1,11 @@
 {
   "name": "expense-report-frontend",
   "private": true,
-  "description": "前端打包（esbuild）：把 45 支 ES module 打成單一 app/static/js/calc.js",
+  "description": "前端打包（esbuild）：幌子層 app/static/js/calc.js + 報帳層 app/static/js/report.js 兩個獨立產物",
   "scripts": {
-    "build": "esbuild app/static/js/entry.js --bundle --minify --charset=utf8 --format=esm --outfile=app/static/js/calc.js"
+    "build": "npm run build:shell && npm run build:report",
+    "build:shell": "esbuild app/static/js/entry.js --bundle --minify --charset=utf8 --format=esm --outfile=app/static/js/calc.js",
+    "build:report": "esbuild app/static/js/report_entry.js --bundle --minify --charset=utf8 --format=esm --outfile=app/static/js/report.js"
   },
   "devDependencies": {
     "esbuild": "0.28.2"
