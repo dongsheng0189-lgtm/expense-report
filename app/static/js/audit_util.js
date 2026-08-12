@@ -1,5 +1,6 @@
 import { escapeHtml } from './admin_util.js';
 import { parseAmountInput } from './expenses_util.js';
+import { withBusy } from './ui_busy.js';
 
 export function formatMoney(n) {
   const num = Number(n) || 0;
@@ -157,7 +158,8 @@ export function manualEntryErrMsg(status, data, fallback) {
 // api：呼叫端的 admin_api.js api 物件；onDone：送出成功（200）後呼叫，通常是收尾重載清單。
 export function wireManualEntrySubmit({ box, fields, submitBtn, cancelBtn, errEl, api, onDone }) {
   cancelBtn.addEventListener('click', () => { box.innerHTML = ''; box.dataset.open = ''; });
-  submitBtn.addEventListener('click', async () => {
+  // withBusy＝防連點：慢網路下按鈕原本毫無反應，使用者再按一次就會多建一筆單
+  submitBtn.addEventListener('click', () => withBusy(submitBtn, async () => {
     errEl.textContent = '';
     const result = buildManualEntryPayload({
       businessDate: fields.businessDate.value,
@@ -175,6 +177,6 @@ export function wireManualEntrySubmit({ box, fields, submitBtn, cancelBtn, errEl
       } else {
         errEl.textContent = manualEntryErrMsg(status, data, '新增失敗，請重試');
       }
-    } catch { errEl.textContent = '新增失敗，請重試'; }
-  });
+    } catch { errEl.textContent = '新增失敗：連線異常，請確認網路後再試'; }
+  }, '送出中…'));
 }

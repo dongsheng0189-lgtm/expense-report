@@ -8,6 +8,7 @@ import { categoryOptionsHtml, parseAmountInput, lightLabel, flattenCategoryList 
 import { openImageLightbox } from './lightbox.js';
 import { formatDateTimeTW, todayTW } from './audit_util.js';
 import { wkConfirm, wkPrompt } from './wk_modal.js';
+import { withBusy } from './ui_busy.js';
 
 const root = () => document.getElementById('modal-root');
 
@@ -429,7 +430,9 @@ export async function showReconcilePanel(identity) {
     box.dataset.open = '1';
     box.innerHTML = manualFormHtml();
     const msg = box.querySelector('#rc-m-msg');
-    box.querySelector('#rc-m-submit').addEventListener('click', async () => {
+    const mSubmit = box.querySelector('#rc-m-submit');
+    // withBusy＝防連點：慢網路下按鈕原本毫無反應，使用者再按一次就會多建一筆單
+    mSubmit.addEventListener('click', () => withBusy(mSubmit, async () => {
       msg.textContent = '';
       const storeSel = box.querySelector('#rc-m-store');
       const store_id = storeSel.value ? Number(storeSel.value) : null;
@@ -456,9 +459,9 @@ export async function showReconcilePanel(identity) {
           msg.textContent = errMsg(data && data.message);
         }
       } catch (e) {
-        msg.textContent = '送出失敗，請重試';
+        msg.textContent = '送出失敗：連線異常，請確認網路後再試';
       }
-    });
+    }, '送出中…'));
   }
 
   function wireRows(body) {

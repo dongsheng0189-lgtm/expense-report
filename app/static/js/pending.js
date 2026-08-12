@@ -6,6 +6,7 @@ import { formatDateTimeTW } from './audit_util.js';
 import { Camera } from './camera.js';
 import { openImageLightbox } from './lightbox.js';
 import { mbToast } from './employee_app.js';
+import { withBusy } from './ui_busy.js';
 import {
   listPending, patchExpense, submitExpense, discardExpense, listCategories, noReceipt, reocrExpense,
 } from './expenses_api.js';
@@ -158,7 +159,8 @@ function cardFor(e, cats, report) {
     })();
   });
 
-  card.querySelector('[data-act="submit"]').addEventListener('click', async () => {
+  const submitBtn = card.querySelector('[data-act="submit"]');
+  submitBtn.addEventListener('click', () => withBusy(submitBtn, async () => {
     setErr('');
     const summary = card.querySelector('[data-f="summary"]').value;
     const parsed = parseAmountInput(card.querySelector('[data-f="amount"]').value);
@@ -169,39 +171,53 @@ function cardFor(e, cats, report) {
     const patch = { summary, amount: parsed.value };
     if (curCat !== savedCat) patch.category_id = curCat;
     if (noteInput.value !== savedNote) patch.note = noteInput.value;
-    await patchExpense(e.id, patch);
-    const { status } = await submitExpense(e.id);
-    if (status === 200) {
-      card.remove();
-      mbToast('已送出');
-      report();
-    } else {
-      setErr('送出失敗，請稍後再試');
-    }
-  });
+    try {
+      await patchExpense(e.id, patch);
+      const { status } = await submitExpense(e.id);
+      if (status === 200) {
+        card.remove();
+        mbToast('已送出');
+        report();
+      } else {
+        setErr(`送出失敗（代碼 ${status}），請稍後再試`);
+      }
+    } catch { setErr('送出失敗：連線異常，請確認網路後再試'); }
+  }, '送出中…'));
 
-  card.querySelector('[data-act="del"]').addEventListener('click', async () => {
+  const delBtn = card.querySelector('[data-act="del"]');
+  delBtn.addEventListener('click', () => withBusy(delBtn, async () => {
     setErr('');
-    const { status } = await discardExpense(e.id);
-    if (status === 200) {
-      card.remove();
-      report();
-    } else {
-      setErr('丟棄失敗，請稍後再試');
-    }
-  });
+    try {
+      const { status } = await discardExpense(e.id);
+      // 404＝這筆已經不在了（例如上一次丟棄其實成功了），對使用者而言就是丟棄完成，
+      // 不該再報錯讓人以為刪不掉。
+      if (status === 200 || status === 404) {
+        card.remove();
+        report();
+      } else {
+        setErr(`丟棄失敗（代碼 ${status}），請稍後再試`);
+      }
+    } catch { setErr('丟棄失敗：連線異常，請確認網路後再試'); }
+  }, '丟棄中…'));
 
   const reBtn = card.querySelector('[data-act="reocr"]');
   if (reBtn) {
     reBtn.addEventListener('click', async () => {
-      setErr('');
-      const { status } = await reocrExpense(e.id);
-      if (status === 202 || status === 200) {
-        setErr('已送出重新辨識，稍後重整確認區查看');
-        reBtn.disabled = true;
-      } else {
-        setErr('重新辨識失敗，請稍後再試');
-      }
+      let accepted = false;
+      await withBusy(reBtn, async () => {
+        setErr('');
+        try {
+          const { status } = await reocrExpense(e.id);
+          if (status === 202 || status === 200) {
+            setErr('已送出重新辨識，稍後重整確認區查看');
+            accepted = true;
+          } else {
+            setErr(`重新辨識失敗（代碼 ${status}），請稍後再試`);
+          }
+        } catch { setErr('重新辨識失敗：連線異常，請確認網路後再試'); }
+      }, '辨識中…');
+      // 送出成功後永久停用：withBusy 的 finally 已把 disabled 放回 false，故要排在它之後。
+      if (accepted) reBtn.disabled = true;
     });
   }
 
@@ -275,7 +291,8 @@ function showNoReceiptForm(container, cats, onDone) {
   formEl.querySelector('#mb-nr-cancel').addEventListener('click', () => {
     stopCam(); formEl.innerHTML = '';
   });
-  formEl.querySelector('#mb-nr-submit').addEventListener('click', async () => {
+  const nrSubmit = formEl.querySelector('#mb-nr-submit');
+  nrSubmit.addEventListener('click', () => withBusy(nrSubmit, async () => {
     err.textContent = '';
     const summary = formEl.querySelector('#mb-nr-summary').value;
     const parsed = parseAmountInput(amtInput.value);
@@ -287,13 +304,15 @@ function showNoReceiptForm(container, cats, onDone) {
       summary, amount: parsed.value, category_id: categoryId, reason,
     };
     if (photo) payload.image = photo;
-    const { status } = await noReceipt(payload);
-    if (status === 200) {
-      stopCam();
-      mbToast('已建立');
-      onDone();
-    } else {
-      err.textContent = '建立失敗，請稍後再試';
-    }
-  });
+    try {
+      const { status } = await noReceipt(payload);
+      if (status === 200) {
+        stopCam();
+        mbToast('已建立');
+        onDone();
+      } else {
+        err.textContent = `建立失敗（代碼 ${status}），請稍後再試`;
+      }
+    } catch { err.textContent = '建立失敗：連線異常，請確認網路後再試'; }
+  }, '送出中…'));
 }
