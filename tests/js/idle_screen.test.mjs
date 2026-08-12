@@ -62,3 +62,18 @@ test('resumeOrReload：網路失敗 → 不導覽也不續用（黑幕留著可�
   assert.equal(r, 'retry');
   assert.equal(loc.href, '/x');
 });
+
+// ⚠️ 安全性回歸（2026-08-12 真機踩到）：把回前景改成「自動判斷」時，連「session 還在」
+// 那條也一起自動掀掉黑幕 → 按 power 鎖屏再打開，黑色閃一下就露出主管畫面，把關等於消失。
+// 回到前景**唯一**能自動做的事是「已必然過期 → 回計算機」；其餘一律留著黑幕等使用者主動點。
+test('visibleAction：離開超過時效 → 自動回計算機', async () => {
+  const { visibleAction } = await import('../../app/static/js/idle_screen.js');
+  assert.equal(visibleAction(60 * 60 * 1000, 'employee'), 'reload');
+});
+
+test('visibleAction：session 還在也不准自動掀黑幕（要使用者自己點）', async () => {
+  const { visibleAction } = await import('../../app/static/js/idle_screen.js');
+  assert.equal(visibleAction(1000, 'employee'), 'stay-blanked');
+  assert.equal(visibleAction(0, 'employee'), 'stay-blanked');
+  assert.equal(visibleAction(5 * 60 * 1000, 'accountant'), 'stay-blanked');
+});

@@ -76,9 +76,24 @@ export async function resumeOrReload(hiddenMs, role, deps) {
   return 'reload';
 }
 
-// 蓋著黑幕時回到前景（或使用者點了黑幕）就走這裡。
-async function _handleVisible() {
+// 回到前景時**自動**能做的事，只有一件：已經必然過期就直接回計算機（零請求、瞬間）。
+// **session 還在時什麼都不做，黑幕留著等使用者主動點** —— 那一點就是把關本身：
+// 鎖屏/切背景後再打開，畫面必須是黑的，不能自動掀開露出資料
+// （2026-08-12 我一度把這條也改成自動恢復，使用者按 power 再開就直接看到主管畫面，
+//  是安全性退化，已改回）。
+export function visibleAction(hiddenMs, role) {
+  return shouldForceReload(hiddenMs, role) ? 'reload' : 'stay-blanked';
+}
+
+function _handleVisible() {
   if (!_isBlanked()) return;
+  const hiddenMs = _hiddenAt ? Date.now() - _hiddenAt : 0;
+  if (visibleAction(hiddenMs, _role) === 'reload') window.location.href = '/';
+  // 'stay-blanked'：黑幕原封不動，等使用者點（_tryResume）才問 server
+}
+
+// 點黑幕（使用者主動恢復）：問 server session 還在不在，在就掀開黑幕續用。
+async function _tryResume() {
   const hiddenMs = _hiddenAt ? Date.now() - _hiddenAt : 0;
   const r = await resumeOrReload(hiddenMs, _role, {
     fetch: (...a) => window.fetch(...a),
@@ -89,12 +104,9 @@ async function _handleVisible() {
     _removeBlank();
     _resetIdle();
   } else if (r === 'retry') {
-    _rearmBlankTap();             // 留黑幕、可再點重試
+    _rearmBlankTap();             // 網路失敗：留黑幕、可再點重試（不誤放行）
   }
 }
-
-// 點黑幕：與回前景走同一段邏輯（visibilitychange 沒發生時的後備）。
-function _tryResume() { _handleVisible(); }
 
 function _logout() {
   window.location.href = '/';     // 頁面 reload 自然停掉 watcher
