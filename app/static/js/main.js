@@ -10,8 +10,11 @@ import { showManagerApp } from './manager_app.js';
 import { showSuperApp } from './super_app.js';
 import { setE2ESample } from './camera.js';
 import { reportBootTiming } from './boot_timing.js';
+import { applyBootConfig } from './boot_config.js';
 
-const cfg = JSON.parse(document.getElementById('app-config').textContent);
+// per-device 設定不再放在 HTML（那會讓 / 不能安全進 SW 快取），改由開機那一發
+// /api/v1/fx 帶回來填進這個物件（見 boot_config.js）。
+const cfg = {};
 
 // 計算機高度以 visualViewport（真實可視高）鎖定：standalone PWA 在登入(鍵盤)互動後，CSS 視窗
 // 單位(vh/dvh/svh)與 fixed 的 layout viewport 會量到比實際可視區大的值，使底部按鍵被裁。
@@ -31,13 +34,6 @@ window.addEventListener('resize', lockCalcHeight);
 window.addEventListener('orientationchange', lockCalcHeight);
 window.addEventListener('pageshow', lockCalcHeight);
 
-// 開發專用：E2E 模式載入樣本收據，讓拍單不需相機即可測 UI 流程。
-if (cfg.e2e) {
-  fetch('/dev/sample-receipt')
-    .then((r) => r.json())
-    .then((d) => { if (d.image) setE2ESample(d.image); })
-    .catch(() => {});
-}
 const engine = new CalcEngine();
 const fxPanel = document.getElementById('fx-panel');
 const calcDisplay = document.getElementById('calc-display');
@@ -45,15 +41,27 @@ const calcDisplay = document.getElementById('calc-display');
 let mode = 'calc';           // 'calc' | 'fx'
 let seq = [];                // 暗號 token 累積（自載入/清除起）
 let triggerLocked = false;   // 6 秒窗逾時後鎖定
-const loadTs = Date.now();
-setTimeout(() => {
-  triggerLocked = true;
-  cfg.secretHash = null;
-  cfg.accountantSecretHash = null;
-  cfg.identity = null;
-  const acEl = document.getElementById('app-config');
-  if (acEl) acEl.textContent = '{}';
-}, 6000);
+let bootTs = 0;
+
+// 開機那一發：匯率 + per-device 設定，全 App 只打這一次（initFx 也是消費它，不可再打一次，
+// 否則開 App 會送出兩個請求）。6 秒暗號窗從「設定到手」起算，不是從頁面載入起算——
+// 設定是非同步來的，用載入時間起算會在慢網路下把窗吃掉。
+const bootReady = loadRates().then((r) => {
+  applyBootConfig(cfg, r.boot);
+  bootTs = Date.now();
+  if (cfg.e2e) {   // 開發專用：載入樣本收據，讓拍單不需相機即可測 UI 流程
+    fetch('/dev/sample-receipt').then((x) => x.json())
+      .then((d) => { if (d.image) setE2ESample(d.image); })
+      .catch(() => {});
+  }
+  setTimeout(() => {          // 逾時後把暗號雜湊從記憶體抹掉（行為與原本相同）
+    triggerLocked = true;
+    cfg.secretHash = null;
+    cfg.accountantSecretHash = null;
+    cfg.identity = null;
+  }, 6000);
+  return r;
+});
 
 // ---- 顯示 ----
 function renderCalc() { calcDisplay.textContent = engine.display; }
@@ -99,7 +107,7 @@ function renderFx() {
 }
 
 async function initFx() {
-  const r = await loadRates();
+  const r = await bootReady;      // 共用開機那一發，不再自己打一次 /api/v1/fx
   fxState.ok = r.ok;
   fxState.currencies = r.currencies || [];
   fxState.rates = r.rates || {};
@@ -134,15 +142,18 @@ function fxDot() { if (!fxState.amount.includes('.')) fxState.amount += '.'; ren
 function fxClear() { fxState.amount = '0'; renderFx(); }
 
 // ---- 暗號偵測（僅 calc mode）----
-async function checkSecretAgainst(hash) {
+// 吃 cfg 的欄位名而不是值：設定是非同步到手的，先取值會永遠拿到 undefined。
+async function checkSecretAgainst(field) {
+  await bootReady;              // 設定還沒到就等那一發，不會漏判
+  const hash = cfg[field];
   if (!hash) return false;
   if (triggerLocked || mode !== 'calc') return false;
-  if (!withinWindow(loadTs, Date.now())) { triggerLocked = true; return false; }
+  if (!withinWindow(bootTs, Date.now())) { triggerLocked = true; return false; }
   return matchesSecret(buildSequence(seq), hash);
 }
-function checkSecret() { return checkSecretAgainst(cfg.secretHash); }
+function checkSecret() { return checkSecretAgainst('secretHash'); }
 // 會計專屬暗號（0/64=）：與一般暗號並存，比對成功開會計登入變體(PIN+動態碼，無相機)。
-function checkAccountantSecret() { return checkSecretAgainst(cfg.accountantSecretHash); }
+function checkAccountantSecret() { return checkSecretAgainst('accountantSecretHash'); }
 
 // ---- 鍵盤事件 ----
 document.querySelector('.keys').addEventListener('click', async (e) => {
@@ -197,13 +208,5 @@ renderCalc();
 // 開機耗時回報：等 load 之後才有 loadEventEnd，再排一個 macrotask 讓該事件先寫完。
 window.addEventListener('load', () => { setTimeout(() => reportBootTiming(), 0); });
 
-// 開頁即註冊裝置：未知裝置進待核准佇列（已核准者更新 last_seen；cookie 去重）
-(async () => {
-  try {
-    await fetch('/api/v1/register-device', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ device_name: navigator.userAgent.slice(0, 100) }),
-    });
-  } catch (e) { /* best-effort：網路故障不影響計算機幌子 */ }
-})();
+// 裝置註冊已併進開機那一發 /api/v1/fx（見 app/fx/routes.py）：未解鎖階段不該出現
+// register-device 這種「報帳味」的路徑，順帶少一趟往返。

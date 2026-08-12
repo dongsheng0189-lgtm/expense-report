@@ -23,9 +23,14 @@ def app_hash():
     return _app()
 
 
-def test_index_serves_accountant_trigger_hash(app_hash):
+def test_boot_serves_accountant_trigger_hash(app_hash):
+    """會計暗號 hash 有下發給已核准裝置。
+
+    2026-08-12：下發位置從 index.html 的 #app-config 改成 GET /api/v1/fx 的 boot 區塊
+    （`/` 要能安全進 SW 快取就不能帶 per-device 狀態）。斷言的行為完全沒變，只換位置。
+    """
     app = app_hash
     c = app.test_client(); c.set_cookie("device_uid", "dev1")
-    html = c.get("/").get_data(as_text=True)
+    boot = c.get("/api/v1/fx").get_json()["boot"]
     want = hashlib.sha256("0/64".encode()).hexdigest()
-    assert want in html            # 會計暗號 hash 有下發
+    assert boot["accountant_secret_hash"] == want

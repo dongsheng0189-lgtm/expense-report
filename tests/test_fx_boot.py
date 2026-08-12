@@ -85,3 +85,39 @@ def test_report_url_defaults_to_source_entry(app, client):
     _setup(app)
     # 本機（無打包產物）要指向原始入口，才維持「改 JS 存檔即生效」
     assert client.get("/api/v1/fx").get_json()["boot"]["report_url"] == "js/report_entry.js"
+
+
+# ---- 以下四條是從 tests/test_web_index.py 搬過來的（原本鎖 index.html 的 #app-config）----
+# per-device 設定搬家後，同樣的行為要在新位置被鎖住，一條都不能少。
+
+def test_seed_mode_true_when_db_empty(app, client):
+    _setup(app)
+    assert client.get("/api/v1/fx").get_json()["boot"]["seed_mode"] is True
+
+
+def test_secret_hash_matches_configured_code(app, client):
+    import hashlib
+    _setup(app)
+    boot = client.get("/api/v1/fx").get_json()["boot"]
+    assert boot["secret_hash"] == hashlib.sha256(b"078*2").hexdigest()
+
+
+def test_identity_present_when_logged_in(app, client):
+    _setup(app)
+    with app.app_context():
+        u = User(name="王小明", role="employee")
+        u.set_password("p")
+        db.session.add(u)
+        db.session.commit()
+        uid = u.id
+    with client.session_transaction() as s:
+        s["user_id"] = uid
+    ident = client.get("/api/v1/fx").get_json()["boot"]["identity"]
+    assert ident["id"] == uid
+    assert ident["name"] == "王小明"
+    assert ident["role"] == "employee"
+
+
+def test_identity_none_when_anonymous(app, client):
+    _setup(app)
+    assert client.get("/api/v1/fx").get_json()["boot"]["identity"] is None

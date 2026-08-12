@@ -24,26 +24,12 @@ def _accountant_secret_hash():
 
 @web_bp.get("/")
 def index():
-    identity = None
-    uid = session.get("user_id")
-    if uid:
-        u = db.session.get(User, uid)
-        if u and u.active:
-            identity = {"id": u.id, "name": u.name, "role": u.role, "store_id": u.store_id}
-
-    seed = is_seed_mode()
-    device_uid = (request.cookies.get(UID_COOKIE_NAME) or "").strip() or None
-    approved = is_device_authorized(device_uid)
-    secret_hash = _secret_hash() if (seed or approved) else None
-    accountant_secret_hash = _accountant_secret_hash() if (seed or approved) else None
-
+    """計算機外殼。**這一頁必須完全不含 per-device 狀態**——它要能進 Service Worker 快取
+    （開 App 不必等網路），而快取一份「當時還沒被核准」的 HTML 會讓新核准的裝置打暗號
+    沒反應。暗號雜湊／seed mode／identity 一律改由開機那一發 GET /api/v1/fx 帶回
+    （見 app/fx/routes.py::_boot_block）。js_bundle 只跟部署有關，與裝置無關，可留。"""
     return render_template(
         "index.html",
-        seed_mode=seed,
-        secret_hash=secret_hash,
-        accountant_secret_hash=accountant_secret_hash,
-        identity=identity,
-        e2e=bool(current_app.config.get("E2E_LOGIN_BYPASS")),
         js_bundle=current_app.config.get("JS_BUNDLE"),
     )
 
