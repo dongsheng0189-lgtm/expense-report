@@ -47,3 +47,12 @@ def test_can_be_turned_off_by_config(app, client, caplog):
         r = client.post("/api/v1/boot-timing", json=PAYLOAD)
     assert r.status_code == 204
     assert not [rec for rec in caplog.records if "[client-timing]" in rec.getMessage()]
+
+
+def test_logged_at_warning_so_it_actually_prints(client, caplog):
+    """本專案沒有設定 logging，Python 預設 root level ＝ WARNING ⇒ info 會被整個丟掉。
+    2026-08-12 就是這樣：端點正常收到回報，log 裡卻永遠找不到 [client-timing]。"""
+    import logging as _logging
+    with caplog.at_level(_logging.WARNING, logger="app.timing"):
+        client.post("/api/v1/boot-timing", json=PAYLOAD)
+    assert any("[client-timing]" in r.getMessage() for r in caplog.records)

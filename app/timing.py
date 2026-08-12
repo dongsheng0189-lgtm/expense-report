@@ -96,5 +96,7 @@ def boot_timing():
     for k in _TIMING_FIELDS:
         v = data.get(k)
         parts.append("%s=%s" % (k, int(v) if isinstance(v, (int, float)) and 0 <= v <= _MAX_MS else "-"))
-    logger.info("[client-timing] type=%s %s", nav_type, " ".join(parts))
+    # 用 warning 而非 info：本專案沒有設定 logging，Python 預設 root level 是 WARNING，
+    # info 會被整個丟掉（同檔案既有的 [timing] 也是這個理由才用 warning）。
+    logger.warning("[client-timing] type=%s %s", nav_type, " ".join(parts))
     return "", 204
