@@ -42,7 +42,11 @@ class MockProvider(OCRProvider):
 
 
 def get_provider():
-    if current_app.config.get("OCR_PROVIDER") == "gemini":
+    name = current_app.config.get("OCR_PROVIDER")
+    if name == "gemini":
         from app.ocr.gemini import GeminiProvider   # Task 6
         return GeminiProvider(current_app.config)
+    if name == "openai_compat":
+        from app.ocr.openai_compat import OpenAICompatProvider
+        return OpenAICompatProvider(current_app.config)
     return MockProvider()

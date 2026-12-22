@@ -78,6 +78,12 @@ class Config:
     GEMINI_THINKING_BUDGET = int(os.environ.get("GEMINI_THINKING_BUDGET", "-1"))
     GEMINI_MAX_RETRIES = int(os.environ.get("GEMINI_MAX_RETRIES", "3"))
     GEMINI_RETRY_BASE = float(os.environ.get("GEMINI_RETRY_BASE", "0.5"))
+    # 自架視覺模型（OCR_PROVIDER=openai_compat）：OpenAI 相容端點，BASE_URL 寫到 /v1 為止。
+    # TIMEOUT×重試 3 次要小於 OCR_STALE_SECONDS(120)，否則還在跑的單會被當成卡住而重排。
+    OCR_OPENAI_BASE_URL = os.environ.get("OCR_OPENAI_BASE_URL", "")
+    OCR_OPENAI_MODEL = os.environ.get("OCR_OPENAI_MODEL", "")
+    OCR_OPENAI_API_KEY = os.environ.get("OCR_OPENAI_API_KEY", "")
+    OCR_OPENAI_TIMEOUT = int(os.environ.get("OCR_OPENAI_TIMEOUT", "35"))
     OCR_MAX_ROUNDS = int(os.environ.get("OCR_MAX_ROUNDS", "3"))
     # 暫存區/燈號
     OCR_STALE_SECONDS = int(os.environ.get("OCR_STALE_SECONDS", "120"))
