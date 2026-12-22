@@ -15,7 +15,7 @@
 # ＋這裡 2G（app 1.5G + postgres 0.5G）＝ 7G。實際用量遠低於上限（Weather 實測常駐約 1.9G）。
 #
 # 啟動：docker compose up -d --build        （在這個資料夾裡）
-# 看 log：docker compose logs -f app
+# 看 log：docker compose logs -f report-app
 #
 # ⚠️ 這個 repo 的 master 一 push 就會觸發 .github/workflows/deploy-to-zeabur.yml。
 #    AWS 相關的檔案一律放在 deploy/aws 分支，不要合回 master（至少在 Zeabur 關站前）。
@@ -23,7 +23,11 @@
 name: report
 
 services:
-  app:
+  # ⚠️ 服務名稱刻意不叫 `app`。Compose 會把服務名稱自動註冊成容器在「每一個」所接網路上的 DNS 別名，
+  # 而 Weather 的 caddy 也接在 edge 上、它的設定寫的是 `reverse_proxy app:8080`。
+  # 這裡如果也叫 app，caddy 查 `app` 會同時查到兩台，交接軟體的流量就可能被送來這裡。
+  # 所以用一個不會撞名的名字；postgres 沒接 edge，不受影響。
+  report-app:
     build:
       context: ../..
       dockerfile: Dockerfile
@@ -59,8 +63,7 @@ services:
     networks:
       default:
       edge:
-        # Caddy 用這個名字找到這個容器。不要改，~/caddy-sites/report.caddy 寫的就是它。
-        aliases: [report-app]
+        # Caddy 用服務名稱 report-app 找到這個容器（~/caddy-sites/report.caddy 寫的就是它），不需要另外設別名。
     logging:
       driver: json-file
       options: { max-size: "20m", max-file: "5" }
