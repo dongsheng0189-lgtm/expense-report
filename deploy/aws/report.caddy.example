@@ -1,0 +1,45 @@
+# 雜特支的 Caddy 站台設定。
+#
+# 這個檔案要放在 EC2 主機的 ~/caddy-sites/report.caddy（不是放在 Weather 的 repo 裡）。
+# Weather 的 Caddyfile 最後一行 `import /etc/caddy/sites/*.caddy` 會把它讀進去。
+#
+# 改完這個檔案後套用（不會中斷任何連線；設定有錯會拒絕套用並維持舊設定）：
+#   cd ~/Weather/deploy/aws
+#   docker compose exec caddy caddy validate --config /etc/caddy/Caddyfile   # 先驗證
+#   docker compose exec caddy caddy reload   --config /etc/caddy/Caddyfile   # 再套用
+#
+# 要換掉的三個地方：
+#   REPORT.DOMAIN.EXAMPLE   → 真正的網域（DNS 先指到這台的 Elastic IP、Cloudflare 灰雲）
+#   CHANGE-ME-ORIGIN-SECRET → 與 ~/expense-report/deploy/aws/.env 的 CLOUDFLARE_SHARED_SECRET 完全相同
+#   ALLOW 那一行            → 設定階段只放行辦公室；要對門市開放時把那兩行刪掉再 reload
+
+REPORT.DOMAIN.EXAMPLE {
+	# 來源白名單。第一次開站是 seed mode：第一個連進來的人可以建立經理帳號。
+	# 所以在經理帳號建好之前，只能讓辦公室連得進來。
+	# 用 abort（直接斷線）而不是回錯誤頁，理由同 Weather：service worker 會把錯誤頁當成靜態檔快取起來。
+	# 203.0.113.10 是範例位址，要換成辦公室真正的對外 IP（多個用空白分隔）。
+	@not_allowed not remote_ip 203.0.113.10
+	abort @not_allowed
+
+	encode zstd gzip
+
+	reverse_proxy report-app:8080 {
+		# 改版時 app 容器會被換掉；這段時間的請求由 Caddy 留著重試，使用者看到的是卡一下而不是 502。
+		lb_try_duration 30s
+		lb_try_interval 500ms
+
+		# 把真實來源 IP 交給程式。header_up 是「覆寫」：外面的人自己帶這兩個 header 進來也會被蓋掉，
+		# 所以偽造不了。程式那邊見 app/security/edge.py。
+		header_up X-Origin-Verify "CHANGE-ME-ORIGIN-SECRET"
+		header_up CF-Connecting-IP {remote_host}
+		header_up X-Forwarded-Proto {scheme}
+	}
+
+	# 安全標頭（nosniff / frame / CSP）由 app 自己加，這裡不重複。
+	header -Server
+
+	log {
+		output stdout
+		format console
+	}
+}

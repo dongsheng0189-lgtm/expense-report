@@ -1,0 +1,99 @@
+# expense-report（雜特支）on AWS EC2 —— 與交接軟體（Weather / app_unified）同一台機器。
+#
+# 第一原則：不影響交接軟體。做法是「除了對外入口以外，什麼都不共用」：
+#   - 獨立的 compose 專案（name: report）—— 這裡的 up / down / build 只會動到 report-* 容器，
+#     不可能碰到 Weather 的容器，就算指令打錯也一樣。
+#   - 獨立的 PostgreSQL 容器與資料目錄。不共用 Weather 那一個：共用的話這邊的慢查詢、
+#     連線數、升級或誤操作都會波及交接軟體的資料庫；多一個容器只多約 100MB 記憶體。
+#   - 獨立的 .env、獨立的 R2 bucket（report）、獨立的網域。
+#   - mem_limit / cpus 封頂：這邊再忙也搶不走交接軟體的資源。
+#
+# 唯一共用的是 Caddy（80/443 只能有一個程式聽）。Caddy 透過外部網路 `edge` 連到這裡的 app，
+# 站台設定放在主機的 ~/caddy-sites/report.caddy，不在 Weather 的 repo 裡。
+#
+# 記憶體預算（t3.large 8GB）：Weather 約 5G（app 3G + postgres 1G + redis 0.32G + caddy/OS）
+# ＋這裡 2G（app 1.5G + postgres 0.5G）＝ 7G。實際用量遠低於上限（Weather 實測常駐約 1.9G）。
+#
+# 啟動：docker compose up -d --build        （在這個資料夾裡）
+# 看 log：docker compose logs -f app
+#
+# ⚠️ 這個 repo 的 master 一 push 就會觸發 .github/workflows/deploy-to-zeabur.yml。
+#    AWS 相關的檔案一律放在 deploy/aws 分支，不要合回 master（至少在 Zeabur 關站前）。
+
+name: report
+
+services:
+  app:
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      PORT: "8080"
+      APP_ENV: production
+      SESSION_COOKIE_SECURE: "true"
+      # 密碼只有 POSTGRES_PASSWORD 一個來源；environment 優先於 env_file，
+      # 所以 .env 裡就算殘留 Zeabur 那條 DATABASE_URL 也會被這行蓋掉。
+      #
+      # 全新空資料庫（2026-12-22 使用者決定：門市還沒開始用，Zeabur 的資料不搬）。
+      # entrypoint.sh 的 `flask db upgrade` 會自動建表，`flask seed` 種入預設分類。
+      # 第一次開站是 seed mode：第一個連進來的人可以建立經理帳號，
+      # 所以對外開放前一定要先用 Caddy 白名單鎖住來源（見 report.caddy.example）。
+      DATABASE_URL: "postgresql://report:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/report"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    # 2 個 sync worker，各載一份 dlib 人臉模型；沒有 torch。上限抓寬鬆，實測後可再下修。
+    mem_limit: 1500m
+    # 人臉編碼是 CPU 密集。封在 1 核，確保另一核永遠留給交接軟體。
+    cpus: 1.0
+    healthcheck:
+      test: ["CMD", "python", "-c",
+             "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8080/health',timeout=5).status==200 else 1)"]
+      interval: 30s
+      timeout: 10s
+      # entrypoint 會先跑 flask db upgrade + seed，再載入 dlib
+      start_period: 120s
+      retries: 3
+    networks:
+      default:
+      edge:
+        # Caddy 用這個名字找到這個容器。不要改，~/caddy-sites/report.caddy 寫的就是它。
+        aliases: [report-app]
+    logging:
+      driver: json-file
+      options: { max-size: "20m", max-file: "5" }
+
+  postgres:
+    # 與 Zeabur 及 Weather 相同主版本（18）
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: report
+      POSTGRES_USER: report
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      PGDATA: /var/lib/postgresql/data/pgdata
+    volumes:
+      # 與 Weather 同一顆資料碟、不同目錄。Weather 用 /mnt/pgdata/data 與 /mnt/pgdata/backups，
+      # 這裡用 report-* 開頭的，兩邊的檔案不會混在一起。
+      - /mnt/pgdata/report-data:/var/lib/postgresql/data
+      - /mnt/pgdata/report-backups:/backups
+    # 不發布 ports，也不接 edge 網路 —— 只有這個 compose 裡的 app 連得到
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U report -d report"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+    mem_limit: 512m
+    shm_size: 128m
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+networks:
+  edge:
+    # 由主機事先建立（docker network create edge），Weather 的 caddy 也接在上面。
+    external: true
+    name: edge

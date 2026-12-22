@@ -6,4 +6,8 @@ __pycache__/
 instance/
 *.db
 .env
+# .dockerignore 的 `.env` 只比對根目錄；deploy/aws/.env（EC2 上的真憑證）要另外擋，
+# 否則 Dockerfile 的 `COPY . .` 會把它整份包進 image。
+**/.env
+deploy/
 tests/fixtures/receipts/
