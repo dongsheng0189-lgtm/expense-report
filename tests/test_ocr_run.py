@@ -155,3 +155,92 @@ def test_unexpected_exception_logs_error(app, monkeypatch, caplog):
         r.levelno >= logging.ERROR and str(eid) in r.getMessage()
         for r in caplog.records
     )
+
+
+_OK = {"fields": {"summary": "全家", "amount": 1290, "category_id": None,
+                  "confidence": 0.9, "is_handwritten": False, "raw": {}},
+       "final_outcome": "success",
+       "attempts": [{"attempt": 1, "outcome": "success", "error_type": None,
+                     "http_status": None, "duration_ms": 50}]}
+
+
+def test_no_uncommitted_write_while_recognizing(app, monkeypatch):
+    """辨識（可能上百秒）期間 session 不能有未 commit 的寫入，否則 Postgres 會把這一列的
+    row lock 握到模型回應為止；員工一開暫存區，reconcile_stale 更新同一列就卡死整個 worker。
+    2026-12-23 一次上傳 21 張時實際發生（兩個 gunicorn worker 都被 timeout 砍掉）。"""
+    eid = _mk(app)
+    seen = {}
+
+    def fake(*a, **k):
+        seen["dirty"] = list(db.session.dirty) + list(db.session.new)
+        row = db.session.get(Expense, eid)
+        seen["attempts_during"] = row.ocr_attempts
+        seen["started_at"] = row.ocr_scheduled_at
+        return _OK
+
+    monkeypatch.setattr(tasks, "recognize_with_retry", fake)
+    tasks._run_ocr(app, eid, b"img", "image/jpeg")
+    assert seen["dirty"] == []
+    assert seen["attempts_during"] == 0          # 次數等結果回來才跟結果一起寫
+    assert seen["started_at"] is not None        # 開跑時間已先 commit（reconcile 節流從這裡起算）
+    with app.app_context():
+        e = db.session.get(Expense, eid)
+        assert e.status == "draft" and e.ocr_attempts == 1
+
+
+def test_result_dropped_if_no_longer_pending(app, monkeypatch):
+    # 辨識期間不握鎖 → 這筆可能已被重排的另一輪先寫完；晚到的這一輪不能蓋掉，也不重複記 log
+    eid = _mk(app)
+
+    def fake(*a, **k):
+        row = db.session.get(Expense, eid)
+        row.status = "draft"; row.amount = 999; row.ocr_attempts = 1
+        db.session.commit()
+        return _OK
+
+    monkeypatch.setattr(tasks, "recognize_with_retry", fake)
+    tasks._run_ocr(app, eid, b"img", "image/jpeg")
+    with app.app_context():
+        e = db.session.get(Expense, eid)
+        assert float(e.amount) == 999.0 and e.ocr_attempts == 1
+        assert OcrLog.query.filter_by(expense_id=eid).count() == 0
+
+
+def test_result_dropped_if_deleted_meanwhile(app, monkeypatch):
+    eid = _mk(app)
+
+    def fake(*a, **k):
+        db.session.delete(db.session.get(Expense, eid)); db.session.commit()
+        return _OK
+
+    monkeypatch.setattr(tasks, "recognize_with_retry", fake)
+    tasks._run_ocr(app, eid, b"img", "image/jpeg")      # 不能丟例外
+    with app.app_context():
+        assert db.session.get(Expense, eid) is None
+
+
+def test_executor_size_follows_config(app, monkeypatch):
+    monkeypatch.setattr(tasks, "_executor", None)
+    app.config["OCR_WORKER_THREADS"] = 1
+    ex = tasks._get_executor(app)
+    try:
+        assert ex._max_workers == 1
+        assert tasks._get_executor(app) is ex            # 只建一次
+    finally:
+        ex.shutdown(wait=False)
+
+
+def test_self_hosted_model_defaults_to_one_thread(monkeypatch):
+    import importlib
+    import app.config as config
+    try:
+        monkeypatch.delenv("OCR_WORKER_THREADS", raising=False)
+        monkeypatch.setenv("OCR_PROVIDER", "openai_compat")
+        assert importlib.reload(config).Config.OCR_WORKER_THREADS == 1
+        monkeypatch.setenv("OCR_PROVIDER", "gemini")
+        assert importlib.reload(config).Config.OCR_WORKER_THREADS == 4
+        monkeypatch.setenv("OCR_WORKER_THREADS", "2")
+        assert importlib.reload(config).Config.OCR_WORKER_THREADS == 2
+    finally:
+        monkeypatch.undo()
+        importlib.reload(config)

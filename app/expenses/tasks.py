@@ -1,4 +1,5 @@
 import logging
+import threading
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone, timedelta
 
@@ -10,7 +11,21 @@ from app.ocr.retry import recognize_with_retry
 from app.storage.r2 import get_storage
 
 logger = logging.getLogger(__name__)
-_executor = ThreadPoolExecutor(max_workers=4)
+# 同時跑幾筆 OCR（每個 gunicorn worker 各一份）。雲端 API 可以多筆並行；自架模型伺服器一次
+# 只能處理固定幾張，全部同時送出去的話，多出來的請求會在伺服器端排隊排到逾時、重試後再排
+# （2026-12-23 一次上傳 21 張就是這樣塞死）。所以條數由 OCR_WORKER_THREADS 決定，
+# 排隊改在這個 executor 裡排：還沒輪到的單不佔連線、不開交易，也不會被算成逾時。
+_executor = None
+_executor_guard = threading.Lock()
+
+
+def _get_executor(app):
+    global _executor
+    with _executor_guard:
+        if _executor is None:
+            _executor = ThreadPoolExecutor(
+                max_workers=max(1, int(app.config.get("OCR_WORKER_THREADS", 4))))
+        return _executor
 
 
 def _aware_utc(dt):
@@ -52,9 +67,21 @@ def _run_ocr(app, expense_id, image_bytes, content_type):
         e = db.session.get(Expense, expense_id)
         if e is None or e.status != "pending_ocr":
             return
-        e.ocr_attempts += 1
         try:
+            # 辨識期間不能有沒 commit 的寫入：那會讓這一列的 row lock 一路握到模型回應為止
+            # （自架模型排隊時可達上百秒）。期間員工一開暫存區，reconcile_stale 要更新同一列就會
+            # 卡在鎖上，卡超過 gunicorn timeout 整個 worker 被砍，連帶排隊中的單全部遺失
+            # （2026-12-23 實際發生：兩個 worker 都卡死，全站沒回應）。
+            # 所以這裡只先 commit「真正開跑的時間」（也讓 reconcile_stale 的節流從開跑起算，
+            # 不會把還在跑的單當成卡住而重排），ocr_attempts 等結果回來再跟結果一起寫。
+            e.ocr_scheduled_at = datetime.now(timezone.utc)
+            db.session.commit()
             result = recognize_with_retry(get_provider(), image_bytes, content_type, current_app.config)
+            # 辨識期間沒握鎖，這筆可能已被別的流程處理掉（重排的另一輪先跑完、被刪除…）
+            e = db.session.get(Expense, expense_id)
+            if e is None or e.status != "pending_ocr":
+                return
+            e.ocr_attempts += 1
             _write_ocr_logs(e, result["attempts"])
             outcome = result["final_outcome"]
             if outcome == "success":
@@ -104,7 +131,7 @@ def schedule_ocr(expense_id, image_bytes, content_type):
     if app.config.get("EXPENSE_OCR_SYNC"):
         _run_ocr(app, expense_id, image_bytes, content_type)   # 測試/可預測
     else:
-        _executor.submit(_run_ocr, app, expense_id, image_bytes, content_type)
+        _get_executor(app).submit(_run_ocr, app, expense_id, image_bytes, content_type)
 
 
 def reconcile_stale(user_id):

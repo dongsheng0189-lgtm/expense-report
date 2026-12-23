@@ -85,6 +85,12 @@ class Config:
     OCR_OPENAI_API_KEY = os.environ.get("OCR_OPENAI_API_KEY", "")
     OCR_OPENAI_TIMEOUT = int(os.environ.get("OCR_OPENAI_TIMEOUT", "35"))
     OCR_MAX_ROUNDS = int(os.environ.get("OCR_MAX_ROUNDS", "3"))
+    # 每個 gunicorn worker 同時跑幾筆 OCR。自架模型：worker 數 × 這個值 不要超過模型伺服器
+    # 一次能處理的張數（llama.cpp 的 slot 數），所以 openai_compat 預設 1；雲端 API 維持 4。
+    # 自架模型排隊會比較久：OCR_STALE_SECONDS / OCR_RESCHEDULE_THROTTLE_SECONDS 要大於
+    # 「一批上傳排到最後一張的等待時間」，否則還在排隊的單會被重排一次（多抓一次原圖）。
+    OCR_WORKER_THREADS = int(os.environ.get("OCR_WORKER_THREADS")
+                             or (1 if OCR_PROVIDER == "openai_compat" else 4))
     # 暫存區/燈號
     OCR_STALE_SECONDS = int(os.environ.get("OCR_STALE_SECONDS", "120"))
     OCR_RESCHEDULE_THROTTLE_SECONDS = int(os.environ.get("OCR_RESCHEDULE_THROTTLE_SECONDS", "120"))
