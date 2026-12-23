@@ -6,7 +6,8 @@ import pytest
 from app.extensions import db
 from app.models import Category
 from app.ocr.errors import OcrFatalError, OcrRetryableError
-from app.ocr.openai_compat import OpenAICompatProvider, _to_json_schema
+from app.ocr.openai_compat import (OpenAICompatProvider, _build_schema, _cross_checked,
+                                   _to_json_schema)
 from app.ocr.prompt import build_response_schema
 from app.ocr.provider import get_provider
 
@@ -41,6 +42,8 @@ def test_maps_response_to_ocrresult(app, monkeypatch):
     with app.app_context():
         p = OpenAICompatProvider(app.config)
         monkeypatch.setattr(p, "_call_api", lambda payload: _ok({
+            "lines": [{"name": "牛肉角", "qty": "2", "unit_price": "645", "subtotal": "1,290"}],
+            "total_text": "實付金額 1,290", "amount_in_words": None,
             "summary": "牛肉角等2項", "category_id": cid, "amount": 1290,
             "confidence": 0.92, "is_handwritten": False, "items": ["牛肉"],
         }))
@@ -68,6 +71,7 @@ def test_payload_carries_image_prompt_and_schema(app, monkeypatch):
     text, image = captured["messages"][0]["content"]
     assert f"id={cid}: 廚房支出 / 食材" in text["text"]          # 分類清單有進提示詞
     assert image["image_url"]["url"] == "data:image/jpeg;base64,aW1n"   # b64("img")
+    assert "先照實抄寫" in text["text"]                          # 抄寫指示接在共用提示詞後面
     schema = captured["response_format"]["json_schema"]["schema"]
     assert schema["properties"]["amount"]["type"] == ["number", "null"]
 
@@ -176,3 +180,73 @@ def test_call_api_sends_bearer_only_when_key_set(app, monkeypatch):
         app.config["OCR_OPENAI_API_KEY"] = "k"
         OpenAICompatProvider(app.config)._call_api({})
         assert seen["auth"] == "Bearer k"
+
+
+def test_schema_puts_transcription_before_amount():
+    # 欄位順序 = 模型產生順序：抄寫欄位排在 amount 後面的話，等於先答再抄，沒有幫助
+    s = _build_schema()
+    order = list(s["properties"])
+    for field in ("lines", "total_text", "amount_in_words"):
+        assert order.index(field) < order.index("amount")
+        assert field in s["required"]
+    assert {"summary", "amount", "confidence", "is_handwritten"} <= set(s["required"])
+
+
+def _obj(amount, total_text="", subtotals=()):
+    return {"amount": amount, "total_text": total_text,
+            "lines": [{"name": "x", "qty": "1", "unit_price": s, "subtotal": s} for s in subtotals]}
+
+
+@pytest.mark.parametrize("obj,expected", [
+    (_obj(170, "應付: 170"), True),                                   # 合計欄對得上
+    (_obj(3500, "合計新台幣 3,500", ["2100", "1200", "100", "100"]), True),   # 兩項都對得上
+    (_obj(1100, "台幣 萬 壹 千 壹 百 拾 元", ["1100.-"]), True),        # 合計只有國字 → 靠品項加總
+    (_obj(178, "應付: 170"), False),                                  # 答的跟自己抄的不一樣
+    (_obj(777, "應付: 170 現金: 777", ["110", "60"]), False),         # 抓到「現金」那格：加總對不上
+    (_obj(3600, "合計 3,600", ["2100", "1200", "100", "100"]), False),  # 加總 3500 ≠ 3600
+    (_obj(500, "合計 伍佰元"), False),                                 # 一項都沒得驗
+    (_obj(None, "合計 100", ["100"]), False),                         # 沒讀到金額
+    (_obj(1200, "合計 1200", ["100"] * 12), True),                    # 抄滿上限：加總不算，只看合計欄
+    (_obj(100, "合計 100", ["100", "看不清楚"]), True),                 # 有小計抄不出數字：加總不算
+])
+def test_cross_checked(obj, expected):
+    assert _cross_checked(obj) is expected
+
+
+def test_unverified_reading_is_capped_below_green(app, monkeypatch):
+    # 2026-12-23 真實案例：發票應付 170，模型讀成 178 卻自報 0.95 → 印刷單會直接亮綠燈
+    _seed_categories(app)
+    with app.app_context():
+        p = OpenAICompatProvider(app.config)
+        monkeypatch.setattr(p, "_call_api", lambda payload: _ok({
+            "lines": [], "total_text": "應付: 170", "amount_in_words": None,
+            "summary": "x", "amount": 178, "confidence": 0.95, "is_handwritten": False}))
+        r = p.recognize(b"img", "image/jpeg")
+        assert r["amount"] == 178                    # 金額照實回傳，不替模型改答案
+        assert r["confidence"] == 0.5
+        assert r["confidence"] < app.config["GREEN_THRESHOLD"]
+        assert r["raw"]["_cross_checked"] is False
+
+
+def test_verified_reading_keeps_model_confidence(app, monkeypatch):
+    _seed_categories(app)
+    with app.app_context():
+        p = OpenAICompatProvider(app.config)
+        monkeypatch.setattr(p, "_call_api", lambda payload: _ok({
+            "lines": [{"name": "a", "qty": "2", "unit_price": "55", "subtotal": "110"},
+                      {"name": "b", "qty": "2", "unit_price": "30", "subtotal": "60"}],
+            "total_text": "應付: 170", "amount_in_words": None,
+            "summary": "x", "amount": 170, "confidence": 0.95, "is_handwritten": False}))
+        r = p.recognize(b"img", "image/jpeg")
+        assert r["confidence"] == 0.95
+        assert r["raw"]["_cross_checked"] is True
+
+
+def test_low_model_confidence_is_not_raised(app, monkeypatch):
+    _seed_categories(app)
+    with app.app_context():
+        p = OpenAICompatProvider(app.config)
+        monkeypatch.setattr(p, "_call_api", lambda payload: _ok({
+            "lines": [], "total_text": "", "amount_in_words": None,
+            "summary": "x", "amount": 50, "confidence": 0.3, "is_handwritten": True}))
+        assert p.recognize(b"img", "image/jpeg")["confidence"] == 0.3
